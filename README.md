@@ -1,5 +1,5 @@
 # Repo Purpose
-Prompted by watching a poor soul try to cook using a badly-formatted instagram post, I decided to convery my mom's and my wife's recipes into a repository that's easier to use and sort through than the Google Drive we previously had.
+Prompted by watching a poor soul try to cook using a badly-formatted instagram post, I decided to convert my mom's and my wife's recipes into a format that's easier to use and sort through than the Google Drive we previously had.
 
 # Rachel's Recipes
 

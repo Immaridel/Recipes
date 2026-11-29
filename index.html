@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cameron Family Recipes</title>
+<meta name="description" content="Rachel and Terri's recipe collection, searchable and readable in light or dark mode.">
+<link rel="icon" type="image/webp" href="assets/Cameron-Family-Crest.webp">
+<link rel="stylesheet" href="assets/style.css">
+<script>
+  // Prevents a flash of the wrong theme before the stylesheet-owning script runs.
+  const t = localStorage.getItem("recipes-theme");
+  if (t && t !== "auto") document.documentElement.dataset.theme = t;
+</script>
+<script type="module" src="assets/help.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#content">Skip to content</a>
+
+<header class="topbar">
+  <button id="menu-btn" class="icon-btn" aria-label="Toggle navigation menu" aria-controls="sidebar">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  </button>
+  <a class="brand" href="#/">
+    <img src="assets/Cameron-Family-Crest.webp" alt="Cameron Family Recipes" width="30" height="30"><span>Cameron Family Recipes</span>
+  </a>
+
+  <div class="search" role="search">
+    <input id="search-input" type="search" placeholder="Search all recipes…  ( / )" autocomplete="off" aria-label="Search recipes" aria-expanded="false">
+    <div id="search-results" class="search-results" hidden>
+      <div id="sr-list" class="sr-list"></div>
+      <div id="sr-status" class="sr-status" role="status"></div>
+    </div>
+  </div>
+
+  <button id="theme-btn" class="icon-btn" aria-label="Theme"></button>
+</header>
+
+<div class="layout">
+  <nav id="sidebar" aria-label="Recipe categories"></nav>
+  <div id="backdrop"></div>
+  <main id="content" tabindex="-1">
+    <article class="prose"><p>Loading recipes…</p></article>
+  </main>
+</div>
+
+<script>
+  // This site reads the .md files with fetch(), which browsers refuse to do
+  // from a file:// page. Show how to run it instead of a silent failure.
+  if (location.protocol === "file:") {
+    document.getElementById("content").innerHTML =
+      `<article class="prose">
+         <h1>Open over a local server</h1>
+         <p>Browsers block reading the recipe files when <code>index.html</code> is
+         double-clicked (a <code>file://</code> page). Serve this folder over HTTP —
+         from a terminal, in the folder containing <code>index.html</code>:</p>
+         <pre><code>python -m http.server 8000</code></pre>
+         <p>Then visit <a href="http://localhost:8000"><code>http://localhost:8000</code></a>.
+         VS Code's <em>Live Server</em> extension works too, as does uploading the
+         folder to S3 static hosting.</p>
+       </article>`;
+  }
+</script>
+</body>
+</html>
