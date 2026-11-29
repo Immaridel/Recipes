@@ -1,25 +1,15 @@
 # Repo Purpose
 Prompted by watching a poor soul try to cook using a badly-formatted instagram post, I decided to convery my mom's and my wife's recipes into a repository that's easier to use and sort through than the Google Drive we previously had.
 
-# Common Dinner Recipes
-Recipes listed by common use.
+# Rachel's Recipes
 
 - [Italian Sausage Crescent Braid.md](Recipes/Italian-Sausage-Crescent-Braid.md)
 - [Zuppa Toscana](Recipes/Zuppa-Toscana.md)
 
-# Interesting, Untried Recipes
-Recipes I've found but have not yet tried, or that have not entered common use.
-
-- [Sweet Glazed Honey Baked Ham](Recipes/Sweet-Glazed-Honey-Baked-Ham.md)
-- [Chef Zealand Mac and Cheese](Recipes/Chef-Zealand-Mac-and-Cheese.md)
-
-# Dessert Recipes
-Will add Chocolate Lasagna and some other standby's once they're digital.
-
-# Holiday Menus
+## Holiday Menus
 These are recipes we generally only make during the holidays.
 
-## Thanksgiving
+### Thanksgiving
 - [Turkey Electric Roaster](Recipes/Turkey-Electric-Roaster.md)
 - [Cornbread Dressing](Recipes/Cornbread-Dressing.md)
 - [Rice Pilaf](Recipes/Rice-Pilaf.md)
@@ -28,9 +18,6 @@ These are recipes we generally only make during the holidays.
 
 # Terri's Recipes
 Recipes taken from Terri's Google Drive export
-
-- [Crock Pot Pepper Steak](Recipes/Crock-Pot-Pepper-Steak.md)
-- [Crockpot Brown Sugar Balsamic Glazed Pork Tenderloin](Recipes/Crockpot-Brown-Sugar-Balsamic-Glazed-Pork-Tenderloin.md)
 
 ## Soups, Stews & Chili
 - [20 Minute Homemade Chicken Noodle Soup](Recipes/20-Minute-Homemade-Chicken-Noodle-Soup.md)
@@ -44,6 +31,7 @@ Recipes taken from Terri's Google Drive export
 - [Slow Cooker Quinoa Chili](Recipes/Slow-Cooker-Quinoa-Chili.md)
 - [Texas Turkey Chili](Recipes/Texas-Turkey-Chili.md)
 - [Loaded Jambalaya Stew](Recipes/Loaded-Jambalaya-Stew.md)
+- [Crock Pot Pepper Steak](Recipes/Crock-Pot-Pepper-Steak.md)
 
 ## Beef & Pork
 - [3 Envelope Pot Roast](Recipes/3-Envelope-Pot-Roast.md)
@@ -51,6 +39,7 @@ Recipes taken from Terri's Google Drive export
 - [American Goulash](Recipes/American-Goulash.md)
 - [Cheesy Beef Goulash](Recipes/Cheesy-Beef-Goulash.md)
 - [Spicy Goulash](Recipes/Spicy-Goulash.md)
+- [Crockpot Brown Sugar Balsamic Glazed Pork Tenderloin](Recipes/Crockpot-Brown-Sugar-Balsamic-Glazed-Pork-Tenderloin.md)
 - [Cheesy Pasta and Beef Casserole](Recipes/Cheesy-Pasta-and-Beef-Casserole.md)
 - [Slow Cooked Meat Loaf and Potatoes](Recipes/Slow-Cooked-Meat-Loaf-and-Potatoes.md)
 - [Copycat Cracker Barrel Meatloaf](Recipes/Copycat-Cracker-Barrel-Meatloaf.md)
@@ -142,3 +131,8 @@ Recipes taken from Terri's Google Drive export
 - [Copycat Bluebell Homemade Ice Cream](Recipes/Copycat-Bluebell-Homemade-Ice-Cream.md)
 - [Instant Pudding Ice Cream](Recipes/Instant-Pudding-Ice-Cream.md)
 
+# Interesting, Untried Recipes
+Recipes I've found but have not yet tried, or that have not entered common use.
+
+- [Sweet Glazed Honey Baked Ham](Recipes/Sweet-Glazed-Honey-Baked-Ham.md)
+- [Chef Zealand Mac and Cheese](Recipes/Chef-Zealand-Mac-and-Cheese.md)
