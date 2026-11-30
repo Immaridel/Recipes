@@ -1,8 +1,8 @@
-# Cornbread Dressing II
+# Rachel's Cornbread Dressing
 Source: Terri
 Photos: [View original photo](https://imgur.com/ysl9Iuy)
 
-Emailed by Terri Cameron to Rachel Cameron (Nov 7, 2016). Distinct from `Cornbread-Dressing.md` (Thanksgiving-menu version with Pepperidge Farm stuffing mixes); this one uses homemade crumbled cornbread and sage.
+> Emailed by Terri Cameron to Rachel Cameron (Nov 7, 2016). Distinct from [Cornbread Dressing](Cornbread-Dressing.md), as this one uses homemade crumbled cornbread and sage.
 
 ## Ingredients
 

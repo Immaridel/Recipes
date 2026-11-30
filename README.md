@@ -12,7 +12,7 @@ The whole collection — Terri's Google Drive export, Rachel's menu recipes, and
 - [Cambells Cream of Cheddar Cheese Soup](Recipes/Cambells-Cream-of-Cheddar-Cheese-Soup.md)
 - [Chicken Taco Soup](Recipes/Chicken-Taco-Soup.md)
 - [Chicken Tortilla Soup](Recipes/Chicken-Tortilla-Soup.md)
-- [Chicken Tortilla Soup II](Recipes/Chicken-Tortilla-Soup-II.md)
+- [Rachel's Chicken Tortilla Soup](Recipes/Rachels-Chicken-Tortilla-Soup.md)
 - [Rachel's Chili](Recipes/Rachels-Chili.md)
 - [Country Chicken Noodle Soup](Recipes/Country-Chicken-Noodle-Soup.md)
 - [Crock Pot Pepper Steak](Recipes/Crock-Pot-Pepper-Steak.md)
@@ -30,7 +30,7 @@ The whole collection — Terri's Google Drive export, Rachel's menu recipes, and
 - [Tasty Taco Soup](Recipes/Tasty-Taco-Soup.md)
 - [Texas Turkey Chili](Recipes/Texas-Turkey-Chili.md)
 - [Zuppa Toscana](Recipes/Zuppa-Toscana.md)
-- [Zuppa Toscana](Recipes/Zuppa-Toscana-II.md)
+- [Rachel's Zuppa Toscana](Recipes/Rachels-Zuppa-Toscana.md)
 
 ## Beef & Pork
 - [3 Envelope Pot Roast](Recipes/3-Envelope-Pot-Roast.md)
@@ -88,7 +88,7 @@ The whole collection — Terri's Google Drive export, Rachel's menu recipes, and
 - [Savory Lemon Chicken](Recipes/Savory-Lemon-Chicken.md)
 - [Seasoned Chicken](Recipes/Seasoned-Chicken.md)
 - [Skillet Chicken Parmigiana](Recipes/Skillet-Chicken-Parmigiana.md)
-- [Slow Cooker Rotisserie Chicken II](Recipes/Slow-Cooker-Rotisserie-Chicken-II.md)
+- [Rachel's Slow Cooker Rotisserie Chicken](Recipes/Rachels-Slow-Cooker-Rotisserie-Chicken.md)
 - [Slowcooker "Rotisserie" Chicken](Recipes/Slowcooker-Rotisserie-Chicken.md)
 - [Tasty 2-Step Chicken](Recipes/Tasty-2-Step-Chicken.md)
 
@@ -178,7 +178,7 @@ The whole collection — Terri's Google Drive export, Rachel's menu recipes, and
 - [10 Minute Cheesy Mexican Rice](Recipes/10-Minute-Cheesy-Mexican-Rice.md)
 - [Bacon Cheddar Rice](Recipes/Bacon-Cheddar-Rice.md)
 - [Chuckwagon BBQ Rice Round-Up](Recipes/Chuckwagon-BBQ-Rice-Round-Up.md)
-- [Cornbread Dressing II](Recipes/Cornbread-Dressing-II.md)
+- [Rachel's Cornbread Dressing](Recipes/Rachels-Cornbread-Dressing.md)
 - [Easy Yellow Rice](Recipes/Easy-Yellow-Rice.md)
 - [Green Rice](Recipes/Green-Rice.md)
 - [Grilled Asparagus](Recipes/Grilled-Asparagus.md)

@@ -1,8 +1,8 @@
-# Chicken Tortilla Soup II
-Source: Unknown
+# Rachel's Chicken Tortilla Soup
+Source: Rachel Cameron
 Photos: [View original photo](https://imgur.com/tas9OQG)
 
-Recovered from a printed recipe card; no author signature. Distinct from `Chicken-Tortilla-Soup.md` (Terri's convenience-ingredients version). One ingredient line is crossed out on the card (shown struck through below).
+> Recovered from a printed recipe card; no author signature. Distinct from [Chicken Tortilla Soup](Chicken-Tortilla-Soup.md) (Terri's convenience-ingredients version). One ingredient line is crossed out on the card (shown struck through below).
 
 ## Ingredients
 

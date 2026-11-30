@@ -1,8 +1,8 @@
-# Zuppa Toscana
+# Rachel's Zuppa Toscana
 Source: Unknown
 Photos: [View original photo](https://imgur.com/ElJXBbY)
 
-Printed "Recipe for ____ / Serves ____ / from the kitchen of ____" card with the title filled in as "Zuppa Toscana" and "Serves 4-6"; the kitchen-of line is blank. This version roasts the sausage in the oven and uses bacon bits, unlike the other Zuppa Toscana recipes already in the collection — see the batch report for the possible-duplicate note.
+> This version roasts the sausage in the oven and uses bacon bits, unlike the other [Zuppa Toscana](Zuppa-Toscana.md) recipe already in the collection.
 
 ## Ingredients
 

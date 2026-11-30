@@ -1,16 +1,12 @@
-# Slow Cooker Rotisserie Chicken II
+# Rachel's Slow Cooker Rotisserie Chicken
 Source: Kathi @ LaughingSpatula.com
 Photos: [View original photo](https://imgur.com/kdqZXAX)
 
-The original printed card behind `Crock-Pot-Rotisserie-Style-Chicken.md` and `Slowcooker-Rotisserie-Chicken.md` (Terri's retellings); this card's seasoning blend differs from both.
-
-Printed recipe page with handwritten annotations. Underlined at the top: "ALWAYS USE THIS", dated 7-20-15. Beside the seasoning list is written "Mrs Dash", and an arrow points to the ingredients with the note "Added 1 tsp. Head Country Original Seasoning?". In the last step the "5" in the 4-5 hour range is circled, and mid-page an arrow points up to "Try - using breasts & thighs".
+> Printed recipe page with handwritten annotations. Underlined at the top: "ALWAYS USE THIS", dated 7-20-15. Beside the seasoning list is written "Mrs Dash", and an arrow points to the ingredients with the note "Added 1 tsp. Head Country Original Seasoning?". In the last step the "5" in the 4-5 hour range is circled, and mid-page an arrow points up to "Try - using breasts & thighs".
 
 ## Ingredients
 
-- 1 lb whole roasting chicken 4 -5
-
-  (printed exactly this way; the "4 -5" appears beside the line, i.e. a 4–5 pound chicken)
+- 1 whole roasting chicken 4-5 lbs
 - 3 teaspoons kosher salt
 - 1 tablespoon paprika
 - 2 teaspoons garlic powder

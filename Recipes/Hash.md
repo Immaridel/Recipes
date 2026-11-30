@@ -1,5 +1,5 @@
 # Hash
-Source: Unknown
+Source: Terri Cameron
 Photos: [View original photo](https://imgur.com/kVgComJ)
 
 ## Ingredients
