@@ -305,10 +305,14 @@ body {
 .pm-note {
   font-size: 0.75rem;
   color: var(--muted);
-  padding: 0.45rem 0.55rem 0.25rem;
+  padding: 0.45rem 0.55rem 0.3rem;
   border-top: 1px solid var(--border);
   margin-top: 0.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
 }
+.pm-note .cb-btn { align-self: flex-start; font-size: 0.78rem; padding: 0.3rem 0.75rem; }
 
 /* ------------------------------------------------------------------ search */
 

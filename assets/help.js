@@ -396,6 +396,31 @@ function savePrefs() {
     "; path=/; max-age=31536000; SameSite=Lax";
 }
 
+const CONSENT_TEXT = {
+  denied: "Cookies declined — choices apply to this visit only.",
+  allowed: "Cookies save these choices for your next visit.",
+};
+
+// Reflects the current consent in the palette menu's note row, letting the
+// user flip it either way. Hidden while the banner is still awaiting an answer.
+function syncConsentNote() {
+  const state = consent();
+  const note = $("#pm-note");
+  note.hidden = !state;
+  if (!state) return;
+  $("#pm-note-text").textContent = CONSENT_TEXT[state];
+  $("#pm-consent").textContent = state === "denied" ? "Accept cookies" : "Clear cookie";
+}
+
+function flipConsent() {
+  const allow = consent() === "denied";
+  localStorage.setItem(CONSENT_KEY, allow ? "allowed" : "denied");
+  localStorage.removeItem(LEGACY_THEME_KEY);
+  if (allow) savePrefs();
+  else document.cookie = `${PREFS_COOKIE}=; path=/; max-age=0`;
+  syncConsentNote();
+}
+
 const darkMq = matchMedia("(prefers-color-scheme: dark)");
 darkMq.addEventListener("change", () => {
   if (prefs.mode === "auto") applyTheme();
@@ -425,7 +450,10 @@ function buildPaletteMenu() {
   paletteMenu.innerHTML =
     group("When toggled to light", "light", LIGHT_THEMES) +
     group("When toggled to dark", "dark", DARK_THEMES) +
-    '<div class="pm-note" id="pm-note" hidden>Cookies declined — these choices apply to this visit only.</div>';
+    '<div class="pm-note" id="pm-note" hidden>' +
+      '<span id="pm-note-text"></span>' +
+      '<button type="button" class="cb-btn" id="pm-consent"></button>' +
+    "</div>";
   paletteMenu.addEventListener("change", (e) => {
     if (e.target.name !== "light" && e.target.name !== "dark") return;
     prefs[e.target.name] = e.target.value;
@@ -446,10 +474,10 @@ function wirePaletteMenu() {
   const open = (on) => {
     paletteMenu.hidden = !on;
     paletteBtn.setAttribute("aria-expanded", String(on));
-    const note = $("#pm-note");
-    if (note) note.hidden = consent() !== "denied";
+    if (on) syncConsentNote();
   };
   paletteBtn.addEventListener("click", () => open(paletteMenu.hidden));
+  $("#pm-consent").addEventListener("click", flipConsent);
   document.addEventListener("click", (e) => {
     if (!e.target.closest(".menu-wrap")) open(false);
   });
@@ -472,6 +500,7 @@ function wireCookieBanner() {
     localStorage.removeItem(LEGACY_THEME_KEY);
     if (yes) savePrefs();
     banner.hidden = true;
+    syncConsentNote();
   };
   $("#cookie-allow").addEventListener("click", () => answer(true));
   $("#cookie-deny").addEventListener("click", () => answer(false));
