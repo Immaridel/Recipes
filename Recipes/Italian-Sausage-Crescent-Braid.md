@@ -8,7 +8,8 @@ Source:  [Becky, Two Bite Club](https://www.thetwobiteclub.com/2018/10/italian-s
 - 1 small onion, diced
 - 1 bell pepper, thinly sliced*
 - 1 pound bulk Italian Sausage
-- 4 ounces mozzarella cheese, shredded egg wash*
+- 4 ounces mozzarella cheese, shredded
+- egg wash*
 - 1/4 teaspoon dried Italian seasoning
 - 1 teaspoon grated parmesan cheese
 
