@@ -1,7 +1,7 @@
 // Builds the left-hand navigation tree from README.md so the README stays
 // the single source of truth for categories and links. Imported by help.js.
 
-const CHEVRON =
+export const CHEVRON =
   '<svg class="chevron" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">' +
   '<path d="M5 3l6 5-6 5" fill="none" stroke="currentColor" stroke-width="2" ' +
   'stroke-linecap="round" stroke-linejoin="round"/></svg>';

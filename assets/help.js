@@ -2,7 +2,7 @@
 // search over every recipe, theme switching, and the mobile nav drawer.
 // Navigation tree building lives in help-navigation.js.
 
-import { parseReadme, buildNav, setActiveNav } from "./help-navigation.js";
+import { parseReadme, buildNav, setActiveNav, CHEVRON } from "./help-navigation.js";
 
 const HOME = "README.md";
 
@@ -158,6 +158,7 @@ async function showPage(path) {
     const entry = entries.get(path);
     const title = entry ? entry.title : (md.match(/^#\s+(.+)$/m)?.[1] ?? path);
     document.title = `${title} — Cameron Family Recipes`;
+    if (entry) content.querySelector("article")?.append(favMark(path));
   } catch {
     content.innerHTML =
       `<article class="prose fade"><h1>Not found</h1>` +
@@ -351,7 +352,7 @@ const DARK_THEMES = [
   { id: "forest", name: "Forest (green)" },
   { id: "mono", name: "Mono (true black)" },
 ];
-const DEFAULTS = { mode: "auto", light: "linen", dark: "slate" };
+const DEFAULTS = { mode: "auto", light: "linen", dark: "slate", favorites: [], favCollapsed: [] };
 
 const themeBtn = $("#theme-btn");
 const paletteBtn = $("#palette-btn");
@@ -379,6 +380,8 @@ function loadPrefs() {
   if (!MODES.includes(p.mode)) p.mode = DEFAULTS.mode;
   if (!LIGHT_THEMES.some((t) => t.id === p.light)) p.light = DEFAULTS.light;
   if (!DARK_THEMES.some((t) => t.id === p.dark)) p.dark = DEFAULTS.dark;
+  p.favorites = Array.isArray(p.favorites) ? p.favorites.filter((s) => typeof s === "string") : [];
+  p.favCollapsed = Array.isArray(p.favCollapsed) ? p.favCollapsed.filter((s) => typeof s === "string") : [];
   return p;
 }
 
@@ -398,7 +401,7 @@ function savePrefs() {
 
 const CONSENT_TEXT = {
   denied: "Cookies declined — choices apply to this visit only.",
-  allowed: "Cookies save these choices for your next visit.",
+  allowed: "Cookies save your theme and favorites for your next visit.",
 };
 
 // Reflects the current consent in the palette menu's note row, letting the
@@ -413,12 +416,14 @@ function syncConsentNote() {
 }
 
 function flipConsent() {
-  const allow = consent() === "denied";
-  localStorage.setItem(CONSENT_KEY, allow ? "allowed" : "denied");
-  localStorage.removeItem(LEGACY_THEME_KEY);
-  if (allow) savePrefs();
-  else document.cookie = `${PREFS_COOKIE}=; path=/; max-age=0`;
-  syncConsentNote();
+  if (consent() === "denied") {
+    localStorage.setItem(CONSENT_KEY, "allowed");
+    localStorage.removeItem(LEGACY_THEME_KEY);
+    savePrefs();
+    syncConsentNote();
+  } else {
+    openClearConfirm(true); // destructive: confirm first (see clear-cookie dialog)
+  }
 }
 
 const darkMq = matchMedia("(prefers-color-scheme: dark)");
@@ -474,18 +479,200 @@ function wirePaletteMenu() {
   const open = (on) => {
     paletteMenu.hidden = !on;
     paletteBtn.setAttribute("aria-expanded", String(on));
-    if (on) syncConsentNote();
+    if (on) {
+      syncConsentNote();
+      closeFavMenu(); // topbar dropdowns are mutually exclusive
+    }
   };
+  closePaletteMenu = () => open(false);
   paletteBtn.addEventListener("click", () => open(paletteMenu.hidden));
   $("#pm-consent").addEventListener("click", flipConsent);
   document.addEventListener("click", (e) => {
-    if (!e.target.closest(".menu-wrap")) open(false);
+    if (!e.target.closest("#palette-wrap")) open(false);
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !paletteMenu.hidden) {
       open(false);
       paletteBtn.focus();
     }
+  });
+}
+
+/* --------------------------------------------------------------- favorites */
+
+const favBtn = $("#fav-btn");
+const favMenu = $("#fav-menu");
+
+// Cross-close hooks, assigned by each menu's wire function.
+let closePaletteMenu = () => {};
+let closeFavMenu = () => {};
+
+const starIcon = (on) =>
+  '<svg viewBox="0 0 24 24" width="19" height="19" ' +
+  `fill="${on ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.7" ` +
+  'stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="m12 3.4 2.6 5.3 5.9.86-4.25 4.14 1 5.87L12 16.86l-5.25 2.71 1-5.87L3.5 9.56l5.9-.86Z"/></svg>';
+
+const isFav = (path) => prefs.favorites.includes(path);
+
+function updateFavButton() {
+  favBtn.innerHTML = starIcon(prefs.favorites.length > 0);
+}
+
+function toggleFav(path) {
+  prefs.favorites = isFav(path)
+    ? prefs.favorites.filter((p) => p !== path)
+    : [...prefs.favorites, path];
+  savePrefs();
+  updateFavButton();
+  if (!favMenu.hidden) renderFavMenu();
+}
+
+// Star shown in the top-right corner of every recipe page.
+function favMark(path) {
+  const b = document.createElement("button");
+  b.type = "button";
+  const paint = () => {
+    const on = isFav(path);
+    b.className = "fav-mark" + (on ? " on" : "");
+    b.innerHTML = starIcon(on);
+    b.setAttribute("aria-pressed", String(on));
+    b.setAttribute("aria-label", on ? "Remove from favorites" : "Add to favorites");
+    b.title = on ? "Remove from favorites" : "Add to favorites";
+  };
+  paint();
+  b.addEventListener("click", () => {
+    toggleFav(path);
+    paint();
+  });
+  return b;
+}
+
+// Favorites grouped by nav category (crumbs minus the book), README order.
+function favGroups() {
+  const wanted = new Set(prefs.favorites.filter((p) => entries.has(p)));
+  const groups = new Map();
+  for (const [path, entry] of entries) {
+    if (!wanted.has(path)) continue;
+    const key = entry.crumbs.join("\u203a");
+    if (!groups.has(key))
+      groups.set(key, {
+        name: entry.crumbs.slice(1).join(" › ") || entry.crumbs[0],
+        items: [],
+      });
+    groups.get(key).items.push({ title: entry.title, path });
+  }
+  return groups;
+}
+
+const favAllLabel = (keys) =>
+  keys.length && keys.every((k) => prefs.favCollapsed.includes(k))
+    ? "Expand all"
+    : "Collapse all";
+
+function renderFavMenu() {
+  const groups = favGroups();
+  const keys = [...groups.keys()];
+  if (!keys.length) {
+    favMenu.innerHTML =
+      '<p class="fav-empty">No favorites yet. Open a recipe and select the star in its top-right corner.</p>';
+    return;
+  }
+  favMenu.innerHTML =
+    '<div class="fav-head"><span class="fav-title">Favorites</span>' +
+    `<button type="button" class="cb-btn fav-all" data-all>${favAllLabel(keys)}</button></div>` +
+    keys
+      .map((key) => {
+        const g = groups.get(key);
+        const open = !prefs.favCollapsed.includes(key);
+        return (
+          `<div class="fav-group">` +
+          `<button type="button" class="fav-ghead" data-key="${esc(key)}" aria-expanded="${open}">` +
+          `${CHEVRON}<span class="fav-gtitle">${esc(g.name)}</span>` +
+          `<span class="fav-count">${g.items.length}</span></button>` +
+          `<div class="fav-items">` +
+          g.items
+            .map((it) => `<a class="fav-item" href="#/${encodeURI(it.path)}">${esc(it.title)}</a>`)
+            .join("") +
+          "</div></div>"
+        );
+      })
+      .join("");
+}
+
+function wireFavMenu() {
+  const open = (on) => {
+    favMenu.hidden = !on;
+    favBtn.setAttribute("aria-expanded", String(on));
+    if (on) {
+      renderFavMenu();
+      closePaletteMenu(); // topbar dropdowns are mutually exclusive
+    }
+  };
+  closeFavMenu = () => open(false);
+  favBtn.addEventListener("click", () => open(favMenu.hidden));
+  favMenu.addEventListener("click", (e) => {
+    if (e.target.closest(".fav-item")) return open(false);
+    if (e.target.closest("[data-all]")) {
+      const keys = [...favGroups().keys()];
+      const collapse = !keys.every((k) => prefs.favCollapsed.includes(k));
+      prefs.favCollapsed = collapse ? keys : [];
+      savePrefs();
+      // toggle in place: re-rendering would detach the clicked button and
+      // the document click handler would then treat it as an outside click
+      favMenu.querySelectorAll(".fav-ghead").forEach((h) => h.setAttribute("aria-expanded", String(!collapse)));
+      e.target.closest("[data-all]").textContent = favAllLabel(keys);
+      return;
+    }
+    const head = e.target.closest(".fav-ghead");
+    if (head) {
+      const key = head.dataset.key;
+      const was = prefs.favCollapsed.indexOf(key);
+      if (was >= 0) prefs.favCollapsed.splice(was, 1);
+      else prefs.favCollapsed.push(key);
+      savePrefs();
+      head.setAttribute("aria-expanded", String(was >= 0));
+      const all = favMenu.querySelector(".fav-all");
+      if (all) all.textContent = favAllLabel([...favGroups().keys()]);
+    }
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#fav-wrap")) open(false);
+  });
+  window.addEventListener("hashchange", () => open(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !favMenu.hidden) {
+      open(false);
+      favBtn.focus();
+    }
+  });
+  updateFavButton();
+}
+
+/* -------------------------------------------------- clear-cookie confirm */
+
+let openClearConfirm = () => {};
+
+function wireClearConfirm() {
+  const m = $("#confirm-clear");
+  const show = (on) => {
+    m.hidden = !on;
+    if (on) $("#confirm-clear-cancel").focus();
+  };
+  openClearConfirm = show;
+  $("#confirm-clear-cancel").addEventListener("click", () => show(false));
+  m.addEventListener("click", (e) => {
+    if (e.target === m) show(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !m.hidden) show(false);
+  });
+  $("#confirm-clear-ok").addEventListener("click", () => {
+    show(false);
+    localStorage.setItem(CONSENT_KEY, "denied");
+    localStorage.removeItem(LEGACY_THEME_KEY);
+    document.cookie = `${PREFS_COOKIE}=; path=/; max-age=0`;
+    syncConsentNote();
   });
 }
 
@@ -529,6 +716,8 @@ async function main() {
   applyTheme();
   wireTheme();
   wirePaletteMenu();
+  wireFavMenu();
+  wireClearConfirm();
   wireCookieBanner();
   wireMenu();
   wireSearch();
