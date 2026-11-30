@@ -394,7 +394,8 @@ body {
 
 /* ------------------------------------------------------------------ search */
 
-.search { position: relative; flex: 1; max-width: 34rem; margin-left: auto; }
+#fav-wrap { margin-left: auto; } /* sit flush left of the search, not by the brand */
+.search { position: relative; flex: 1; max-width: 34rem; }
 
 #search-input {
   width: 100%;
