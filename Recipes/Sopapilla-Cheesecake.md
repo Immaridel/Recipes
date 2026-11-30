@@ -1,8 +1,6 @@
-# Cheesecake
-Source: Unknown
+# Sopapilla Cheesecake
+Source: Rachel
 Photos: [View original photo](https://imgur.com/WQ3ri34)
-
-Recipe-card template; the first word of the handwritten title is crossed out/overwritten and illegible — only "Cheesecake" is readable. "Serves" and "from the kitchen of" fields blank.
 
 ## Ingredients
 

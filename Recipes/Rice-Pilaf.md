@@ -18,8 +18,7 @@ Bake at 350°F in a 3 qt. casserole dish with lid. Half recipe amounts are shown
 (F) = fresh, from the grocery list.
 
 ## Variation: Grandma Cameron's Rice Pilaf
-
-From the original handwritten recipe card.<!-- images: 8cW5r8n -->
+Photos: [View original photo](https://imgur.com/8cW5r8n)
 
 - Sauté the rice and mushrooms in the butter/margarine until golden brown before combining with the rest.
 - Add 1 cup water along with the soup, casserole, onion, and oregano.

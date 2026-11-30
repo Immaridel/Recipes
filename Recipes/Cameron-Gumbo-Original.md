@@ -1,8 +1,8 @@
-# Gumbo
+# Cameron Gumbo (Original)
 Source: Rachel
 Photos: [View original photo](https://imgur.com/qrlXlse)
-
-Handwritten card; the ingredients and the directions are written in two interleaved columns. The card spells the roux "RUE" throughout. *(A closely related gumbo recipe is already in the collection as `Recipes/Cameron-Gumbo.md` — see batch report.)*
+ 
+> A closely related gumbo recipe is already in the collection as [Cameron-Gumbo](Cameron-Gumbo.md)
 
 ## Ingredients
 

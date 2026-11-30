@@ -1,5 +1,5 @@
-# Chili
-Source: Unknown
+# Rachel's Chili
+Source: Rachel
 Photos: [View original photo](https://imgur.com/vGz5YNP)
 
 Handwritten card; quantities and method are written in a compressed, dash-connected style and are reproduced here as written.
