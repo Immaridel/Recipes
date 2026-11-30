@@ -1,11 +1,22 @@
 /* Family Recipes — layout, themes, and animations.
-   Theme model: light by default, dark when the OS asks for it (auto),
-   or forced with <html data-theme="light|dark"> (set by help.js). */
+   Theme model: <html data-palette="..."> picks one of the 10 palettes below;
+   help.js (and the inline script in index.html) resolve the light/dark
+   toggle mode plus the user's per-mode palette choice into that attribute.
+   Palette blocks match any element with their attribute, so the theme menu
+   can render live color previews without duplicating the values. */
 
 :root {
   color-scheme: light;
   --header-h: 3.4rem;
   --nav-w: 19rem;
+  --shadow: 0 10px 30px rgb(0 0 0 / 0.12);
+  --radius: 10px;
+}
+
+/* Light palettes ---------------------------------------------------------- */
+
+/* Linen — the original warm cream page (default when JS is off). */
+:root, [data-palette="linen"] {
   --bg: #faf8f5;
   --surface: #ffffff;
   --surface-2: #f1ede6;
@@ -13,31 +24,94 @@
   --muted: #6e685f;
   --border: #e4dfd6;
   --accent: #c2410c;
+  --accent-2: #c2410c;
   --accent-soft: #fbeadd;
   --hover: #f0ebe2;
   --mark: #ffe9a8;
-  --shadow: 0 10px 30px rgb(0 0 0 / 0.12);
-  --radius: 10px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #1a1816;
-    --surface: #22201d;
-    --surface-2: #2b2825;
-    --fg: #ece7df;
-    --muted: #a49c90;
-    --border: #39352f;
-    --accent: #fb923c;
-    --accent-soft: #3a2c1e;
-    --hover: #2e2a26;
-    --mark: #6b5514;
-    --shadow: 0 10px 30px rgb(0 0 0 / 0.5);
-  }
+/* Paper — cool neutral white with a slate-blue accent. */
+[data-palette="paper"] {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #eceef2;
+  --fg: #1f2430;
+  --muted: #5f6672;
+  --border: #dfe3ea;
+  --accent: #475569;
+  --accent-2: #334155;
+  --accent-soft: #e8ecf3;
+  --hover: #eef1f5;
+  --mark: #fdf1c0;
 }
 
-:root[data-theme="dark"] {
+/* Sky — soft blue page with a deep ocean accent. */
+[data-palette="sky"] {
+  --bg: #f2f7fb;
+  --surface: #ffffff;
+  --surface-2: #e6eef7;
+  --fg: #182430;
+  --muted: #55677a;
+  --border: #d5e1ec;
+  --accent: #0369a1;
+  --accent-2: #0e7490;
+  --accent-soft: #dcecf8;
+  --hover: #eaf2f9;
+  --mark: #ffe9a8;
+}
+
+/* Sage — pale green-grey with a forest accent. */
+[data-palette="sage"] {
+  --bg: #f4f7f3;
+  --surface: #ffffff;
+  --surface-2: #e8efe6;
+  --fg: #1d261e;
+  --muted: #57655a;
+  --border: #d8e2d5;
+  --accent: #15803d;
+  --accent-2: #0f766e;
+  --accent-soft: #ddeedd;
+  --hover: #ecf2ea;
+  --mark: #e9f0c8;
+}
+
+/* Lilac — pale violet with a deep purple accent. */
+[data-palette="lilac"] {
+  --bg: #f7f5fb;
+  --surface: #ffffff;
+  --surface-2: #efeaf7;
+  --fg: #241f2e;
+  --muted: #635b72;
+  --border: #e2dcec;
+  --accent: #6d28d9;
+  --accent-2: #7c3aed;
+  --accent-soft: #e9e1f8;
+  --hover: #f0ecf7;
+  --mark: #ffe9a8;
+}
+
+/* Dark palettes ----------------------------------------------------------- */
+
+/* Slate Night — neutral grey-black with streamer-style purple/cyan accents
+   (default dark). No orange anywhere. */
+[data-palette="slate"] {
+  color-scheme: dark;
+  --bg: #15171c;
+  --surface: #1c1f26;
+  --surface-2: #252932;
+  --fg: #e9ebf0;
+  --muted: #9aa2b1;
+  --border: #323844;
+  --accent: #b58cff;
+  --accent-2: #35d0e0;
+  --accent-soft: #2b2640;
+  --hover: #232731;
+  --mark: #4b3a78;
+  --shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+}
+
+/* Ember — the original warm dark (kept as a choice). */
+[data-palette="ember"] {
   color-scheme: dark;
   --bg: #1a1816;
   --surface: #22201d;
@@ -46,9 +120,61 @@
   --muted: #a49c90;
   --border: #39352f;
   --accent: #fb923c;
+  --accent-2: #f59e0b;
   --accent-soft: #3a2c1e;
   --hover: #2e2a26;
   --mark: #6b5514;
+  --shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+}
+
+/* Midnight — deep navy with blue/cyan accents. */
+[data-palette="midnight"] {
+  color-scheme: dark;
+  --bg: #0e1524;
+  --surface: #16202f;
+  --surface-2: #1e2a3d;
+  --fg: #dfe7f2;
+  --muted: #8fa0b5;
+  --border: #2a394f;
+  --accent: #60a5fa;
+  --accent-2: #38bdf8;
+  --accent-soft: #21334d;
+  --hover: #1a2536;
+  --mark: #3d4f6e;
+  --shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+}
+
+/* Forest — dark green-black with mint/teal accents. */
+[data-palette="forest"] {
+  color-scheme: dark;
+  --bg: #101611;
+  --surface: #17201a;
+  --surface-2: #1f2b23;
+  --fg: #e2eadf;
+  --muted: #94a58f;
+  --border: #2c3a2f;
+  --accent: #4ade80;
+  --accent-2: #2dd4bf;
+  --accent-soft: #21352a;
+  --hover: #1b281f;
+  --mark: #41593f;
+  --shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+}
+
+/* Mono — OLED true-black, cool greys only. */
+[data-palette="mono"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #0d0d0f;
+  --surface-2: #17181c;
+  --fg: #e8e8ea;
+  --muted: #9a9ba1;
+  --border: #2a2b30;
+  --accent: #aeb9cc;
+  --accent-2: #cbd5e1;
+  --accent-soft: #23242a;
+  --hover: #151619;
+  --mark: #3a3b44;
   --shadow: 0 10px 30px rgb(0 0 0 / 0.5);
 }
 
@@ -65,7 +191,7 @@ body {
   position: absolute;
   left: -999px;
   background: var(--accent);
-  color: #fff;
+  color: var(--bg);
   padding: 0.5rem 1rem;
   border-radius: var(--radius);
   z-index: 50;
@@ -99,7 +225,7 @@ body {
   white-space: nowrap;
   transition: color 0.2s ease;
 }
-.brand:hover { color: var(--accent); }
+.brand:hover { color: var(--accent-2); }
 .brand img {
   border-radius: 6px;
   transition: transform 0.25s ease;
@@ -123,6 +249,66 @@ body {
 
 #menu-btn { display: none; }
 #help-btn { color: var(--fg); text-decoration: none; }
+
+/* ------------------------------------------------------------- theme menu */
+
+.menu-wrap { position: relative; }
+
+.palette-menu {
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  right: 0;
+  width: 18.5rem;
+  max-width: calc(100vw - 1.5rem);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 0.45rem;
+  z-index: 40;
+  animation: pop 0.18s ease;
+}
+
+.pm-group { margin-bottom: 0.3rem; }
+.pm-group:last-of-type { margin-bottom: 0; }
+.pm-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 0.35rem 0.55rem 0.25rem;
+}
+.pm-item {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.38rem 0.55rem;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.pm-item:hover { background: var(--hover); }
+.pm-item input { accent-color: var(--accent); margin: 0; flex: none; }
+.pm-name { flex: 1; }
+.pm-item input:checked ~ .pm-name { color: var(--accent); font-weight: 600; }
+.pm-swatches { display: inline-flex; gap: 3px; flex: none; }
+.pm-swatches i {
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+}
+.pm-swatches i:nth-child(1) { background: var(--bg); }
+.pm-swatches i:nth-child(2) { background: var(--accent); }
+.pm-swatches i:nth-child(3) { background: var(--accent-2); }
+.pm-note {
+  font-size: 0.75rem;
+  color: var(--muted);
+  padding: 0.45rem 0.55rem 0.25rem;
+  border-top: 1px solid var(--border);
+  margin-top: 0.35rem;
+}
 
 /* ------------------------------------------------------------------ search */
 
@@ -401,7 +587,45 @@ main { min-width: 0; }
   .brand span { display: none; }
   .prose { padding: 1.25rem 1.1rem 3rem; }
   #search-input { padding: 0.6rem 0.8rem; }
+  .cookie-banner { flex-direction: column; align-items: stretch; gap: 0.6rem; }
+  .cb-actions { justify-content: flex-end; }
 }
+
+/* ------------------------------------------------------------ cookie banner */
+
+.cookie-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 1rem;
+  transform: translateX(-50%);
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: min(46rem, calc(100vw - 2rem));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 0.8rem 1.1rem;
+  animation: pop 0.25s ease;
+}
+.cookie-banner[hidden] { display: none; }
+.cookie-banner p { margin: 0; font-size: 0.88rem; color: var(--muted); }
+.cb-actions { display: flex; gap: 0.5rem; flex: none; }
+.cb-btn {
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.cb-btn:hover { background: var(--hover); }
+.cb-allow { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
 
 /* ------------------------------------------------------------------- extras */
 
@@ -410,7 +634,7 @@ main { min-width: 0; }
 }
 
 @media print {
-  .topbar, #sidebar, #backdrop, .skip-link { display: none !important; }
+  .topbar, #sidebar, #backdrop, .skip-link, #cookie-banner { display: none !important; }
   .layout { grid-template-columns: 1fr; }
   .prose { max-width: none; padding: 0; }
 }

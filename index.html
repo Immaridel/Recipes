@@ -8,9 +8,26 @@
 <link rel="icon" type="image/webp" href="assets/Cameron-Family-Crest.webp">
 <link rel="stylesheet" href="assets/style.css">
 <script>
-  // Prevents a flash of the wrong theme before the stylesheet-owning script runs.
-  const t = localStorage.getItem("recipes-theme");
-  if (t && t !== "auto") document.documentElement.dataset.theme = t;
+  // Prevents a flash of the wrong theme before help.js (a deferred module)
+  // runs. Resolves saved prefs — the recipes-prefs cookie, falling back to
+  // the older localStorage value — and sets <html data-palette> right away.
+  (() => {
+    const LIGHT = ["linen", "paper", "sky", "sage", "lilac"];
+    const DARK = ["slate", "ember", "midnight", "forest", "mono"];
+    let p = {};
+    const m = document.cookie.match(/(?:^|;\s*)recipes-prefs=([^;]*)/);
+    if (m) {
+      try { p = JSON.parse(decodeURIComponent(m[1])); } catch { /* fall back to defaults */ }
+    }
+    const legacy = localStorage.getItem("recipes-theme"); // pre-cookie setting
+    const mode = ["auto", "light", "dark"].includes(p.mode) ? p.mode : (legacy || "auto");
+    const isDark =
+      mode === "dark" ||
+      (mode === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+    const light = LIGHT.includes(p.light) ? p.light : "linen";
+    const dark = DARK.includes(p.dark) ? p.dark : "slate";
+    document.documentElement.dataset.palette = isDark ? dark : light;
+  })();
 </script>
 <script type="module" src="assets/help.js"></script>
 </head>
@@ -37,6 +54,12 @@
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 6.5C10.5 5 8.5 4.5 6 4.5c-1 0-2 .15-3 .5v13c1-.35 2-.5 3-.5 2.5 0 4.5.5 6 2 1.5-1.5 3.5-2 6-2 1 0 2 .15 3 .5v-13c-1-.35-2-.5-3-.5-2.5 0-4.5.5-6 2Zm0 0v13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </a>
   <button id="theme-btn" class="icon-btn" aria-label="Theme"></button>
+  <div class="menu-wrap">
+    <button id="palette-btn" class="icon-btn" aria-label="Theme colors" aria-haspopup="true" aria-expanded="false" title="Theme colors">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.4-.5-.8-.5-1.3 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-3.9-4-7-9-7Z"/><circle cx="7.5" cy="10.5" r=".7" fill="currentColor" stroke="none"/><circle cx="12" cy="7.5" r=".7" fill="currentColor" stroke="none"/><circle cx="16.5" cy="10.5" r=".7" fill="currentColor" stroke="none"/></svg>
+    </button>
+    <div id="palette-menu" class="palette-menu" hidden></div>
+  </div>
 </header>
 
 <div class="layout">
@@ -64,5 +87,13 @@
        </article>`;
   }
 </script>
+
+<div id="cookie-banner" class="cookie-banner" role="region" aria-label="Cookie notice" hidden>
+  <p>This site uses one cookie to remember your theme choices — nothing else. No tracking, no analytics. Declining means your theme picks apply to this visit only.</p>
+  <div class="cb-actions">
+    <button id="cookie-deny" class="cb-btn">No thanks</button>
+    <button id="cookie-allow" class="cb-btn cb-allow">Allow cookie</button>
+  </div>
+</div>
 </body>
 </html>

@@ -5,7 +5,6 @@
 import { parseReadme, buildNav, setActiveNav } from "./help-navigation.js";
 
 const HOME = "README.md";
-const THEME_KEY = "recipes-theme";
 
 const $ = (sel) => document.querySelector(sel);
 const sidebar = $("#sidebar");
@@ -334,30 +333,148 @@ function wireSearch() {
 
 /* ------------------------------------------------------------------ theme */
 
+const PREFS_COOKIE = "recipes-prefs";
+const CONSENT_KEY = "recipes-consent";
+const LEGACY_THEME_KEY = "recipes-theme";
+const MODES = ["auto", "light", "dark"];
+const LIGHT_THEMES = [
+  { id: "linen", name: "Linen (warm cream)" },
+  { id: "paper", name: "Paper (cool grey)" },
+  { id: "sky", name: "Sky (blue)" },
+  { id: "sage", name: "Sage (green)" },
+  { id: "lilac", name: "Lilac (purple)" },
+];
+const DARK_THEMES = [
+  { id: "slate", name: "Slate Night (purple/cyan)" },
+  { id: "ember", name: "Ember (warm brown)" },
+  { id: "midnight", name: "Midnight (navy)" },
+  { id: "forest", name: "Forest (green)" },
+  { id: "mono", name: "Mono (true black)" },
+];
+const DEFAULTS = { mode: "auto", light: "linen", dark: "slate" };
+
 const themeBtn = $("#theme-btn");
-const THEMES = ["auto", "light", "dark"];
+const paletteBtn = $("#palette-btn");
+const paletteMenu = $("#palette-menu");
 const THEME_ICONS = {
   auto: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
   light: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg>',
   dark: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4a7 7 0 0 0 9.5 9.5Z"/></svg>',
 };
 
-let theme = localStorage.getItem(THEME_KEY) || "auto";
+const readCookie = (name) => {
+  const m = document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
+  return m ? decodeURIComponent(m[1]) : null;
+};
+
+function loadPrefs() {
+  const p = { ...DEFAULTS };
+  const raw = readCookie(PREFS_COOKIE);
+  if (raw) {
+    try { Object.assign(p, JSON.parse(raw)); } catch { /* corrupt cookie: defaults */ }
+  } else {
+    const legacy = localStorage.getItem(LEGACY_THEME_KEY); // pre-cookie setting
+    if (MODES.includes(legacy)) p.mode = legacy;
+  }
+  if (!MODES.includes(p.mode)) p.mode = DEFAULTS.mode;
+  if (!LIGHT_THEMES.some((t) => t.id === p.light)) p.light = DEFAULTS.light;
+  if (!DARK_THEMES.some((t) => t.id === p.dark)) p.dark = DEFAULTS.dark;
+  return p;
+}
+
+let prefs = loadPrefs();
+
+// An existing prefs cookie implies consent; otherwise the stored answer to
+// the banner decides. "denied" means keep everything in memory for now.
+const consent = () =>
+  localStorage.getItem(CONSENT_KEY) || (readCookie(PREFS_COOKIE) ? "allowed" : null);
+
+function savePrefs() {
+  if (consent() === "denied") return;
+  document.cookie =
+    `${PREFS_COOKIE}=${encodeURIComponent(JSON.stringify(prefs))}` +
+    "; path=/; max-age=31536000; SameSite=Lax";
+}
+
+const darkMq = matchMedia("(prefers-color-scheme: dark)");
+darkMq.addEventListener("change", () => {
+  if (prefs.mode === "auto") applyTheme();
+});
 
 function applyTheme() {
-  if (theme === "auto") delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = theme;
-  themeBtn.innerHTML = THEME_ICONS[theme];
-  themeBtn.title = `Theme: ${theme} (click to change)`;
-  themeBtn.setAttribute("aria-label", `Theme: ${theme}. Click to change.`);
+  const isDark = prefs.mode === "dark" || (prefs.mode === "auto" && darkMq.matches);
+  document.documentElement.dataset.palette = isDark ? prefs.dark : prefs.light;
+  themeBtn.innerHTML = THEME_ICONS[prefs.mode];
+  themeBtn.title = `Theme: ${prefs.mode} (click to change)`;
+  themeBtn.setAttribute("aria-label", `Theme: ${prefs.mode}. Click to change.`);
+  for (const r of paletteMenu.querySelectorAll("input")) {
+    r.checked = r.value === prefs[r.name];
+  }
+}
+
+function buildPaletteMenu() {
+  const group = (title, key, themes) =>
+    `<div class="pm-group"><div class="pm-title">${title}</div>` +
+    themes.map((t) =>
+      `<label class="pm-item">
+         <input type="radio" name="${key}" value="${t.id}">
+         <span class="pm-name">${t.name}</span>
+         <span class="pm-swatches" data-palette="${t.id}" aria-hidden="true"><i></i><i></i><i></i></span>
+       </label>`).join("") +
+    "</div>";
+  paletteMenu.innerHTML =
+    group("When toggled to light", "light", LIGHT_THEMES) +
+    group("When toggled to dark", "dark", DARK_THEMES) +
+    '<div class="pm-note" id="pm-note" hidden>Cookies declined — these choices apply to this visit only.</div>';
+  paletteMenu.addEventListener("change", (e) => {
+    if (e.target.name !== "light" && e.target.name !== "dark") return;
+    prefs[e.target.name] = e.target.value;
+    savePrefs();
+    applyTheme();
+  });
 }
 
 function wireTheme() {
   themeBtn.addEventListener("click", () => {
-    theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
-    localStorage.setItem(THEME_KEY, theme);
+    prefs.mode = MODES[(MODES.indexOf(prefs.mode) + 1) % MODES.length];
+    savePrefs();
     applyTheme();
   });
+}
+
+function wirePaletteMenu() {
+  const open = (on) => {
+    paletteMenu.hidden = !on;
+    paletteBtn.setAttribute("aria-expanded", String(on));
+    const note = $("#pm-note");
+    if (note) note.hidden = consent() !== "denied";
+  };
+  paletteBtn.addEventListener("click", () => open(paletteMenu.hidden));
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".menu-wrap")) open(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !paletteMenu.hidden) {
+      open(false);
+      paletteBtn.focus();
+    }
+  });
+}
+
+/* ------------------------------------------------------------ cookie notice */
+
+function wireCookieBanner() {
+  const banner = $("#cookie-banner");
+  if (consent()) return; // allowed (cookie exists or button pressed) or denied
+  banner.hidden = false;
+  const answer = (yes) => {
+    localStorage.setItem(CONSENT_KEY, yes ? "allowed" : "denied");
+    localStorage.removeItem(LEGACY_THEME_KEY);
+    if (yes) savePrefs();
+    banner.hidden = true;
+  };
+  $("#cookie-allow").addEventListener("click", () => answer(true));
+  $("#cookie-deny").addEventListener("click", () => answer(false));
 }
 
 /* ------------------------------------------------------------ mobile menu */
@@ -379,8 +496,11 @@ function wireMenu() {
 /* ------------------------------------------------------------------- boot */
 
 async function main() {
+  buildPaletteMenu();
   applyTheme();
   wireTheme();
+  wirePaletteMenu();
+  wireCookieBanner();
   wireMenu();
   wireSearch();
 
