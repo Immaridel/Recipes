@@ -220,6 +220,7 @@ The whole collection — Terri's Google Drive export, Rachel's menu recipes, and
 - [Betty Crocker Carrot Cake](Recipes/Betty-Crocker-Carrot-Cake.md)
 - [Sopapilla Cheesecake](Recipes/Sopapilla-Cheesecake.md)
 - [Chewy Pecan Pie Bars](Recipes/Chewy-Pecan-Pie-Bars.md)
+- [Chocolate Lasagna](Recipes/Chocolate-Lasagna.md)
 - [Chocolate Mousse Cheesecake](Recipes/Chocolate-Mousse-Cheesecake.md)
 - [Chocolate Peanut Butter Fudge](Recipes/Chocolate-Peanut-Butter-Fudge.md)
 - [Cinna-Bun Cake in the Oven](Recipes/Cinna-Bun-Cake-in-the-Oven.md)
