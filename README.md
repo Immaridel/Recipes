@@ -4,16 +4,6 @@ Prompted by watching a poor soul try to cook using a badly-formatted instagram p
 # Recipes
 The whole collection — Terri's Google Drive export, Rachel's menu recipes, and scanned handwritten and printed recipe cards (each card links to its original photos). Organized by food type; every recipe's `Source:` line notes who wrote it.
 
-## Holiday Menus
-These are recipes we generally only make during the holidays.
-
-### Thanksgiving
-- [Turkey Electric Roaster](Recipes/Turkey-Electric-Roaster.md)
-- [Cornbread Dressing](Recipes/Cornbread-Dressing.md)
-- [Rice Pilaf](Recipes/Rice-Pilaf.md)
-- [Sweet Potato Casserole](Recipes/Sweet-Potato-Casserole.md)
-- [Green Stuff](Recipes/Green-Stuff.md)
-
 ## Soups, Stews & Chili
 - [20 Minute Homemade Chicken Noodle Soup](Recipes/20-Minute-Homemade-Chicken-Noodle-Soup.md)
 - [30 Minute Vegetable Soup](Recipes/30-Minute-Vegetable-Soup.md)
@@ -64,6 +54,7 @@ These are recipes we generally only make during the holidays.
 - [Slow Cooker Spaghetti and Meatballs](Recipes/Slow-Cooker-Spaghetti-and-Meatballs.md)
 - [Spice-Rubbed Flank Steak with Fajita Vegetables](Recipes/Spice-Rubbed-Flank-Steak-with-Fajita-Vegetables.md)
 - [Spicy Goulash](Recipes/Spicy-Goulash.md)
+- [Sweet Glazed Honey Baked Ham](Recipes/Sweet-Glazed-Honey-Baked-Ham.md)
 - [Whole 30 Sloppy Joe Sweet Potatoes](Recipes/Whole-30-Sloppy-Joe-Sweet-Potatoes.md)
 
 ## Ribs
@@ -106,6 +97,7 @@ These are recipes we generally only make during the holidays.
 - [Angel Hair w/ Shrimp & Basil Cream](Recipes/Angel-Hair-w-Shrimp-Basil-Cream.md)
 - [Baked Spaghetti](Recipes/Baked-Spaghetti.md)
 - [Bow Tie Pasta w/ Sausage Sweet Peppers](Recipes/Bow-Tie-Pasta-w-Sausage-Sweet-Peppers.md)
+- [Chef Zealand Mac and Cheese](Recipes/Chef-Zealand-Mac-and-Cheese.md)
 - [Chicken Marsala Tetrazzini](Recipes/Chicken-Marsala-Tetrazzini.md)
 - [Chicken Parmesan Noodle Bake](Recipes/Chicken-Parmesan-Noodle-Bake.md)
 - [Easy Microwave Lasagna](Recipes/Easy-Microwave-Lasagna.md)
@@ -215,7 +207,6 @@ These are recipes we generally only make during the holidays.
 - [Clarified Butter and Ghee](Recipes/Clarified-Butter-and-Ghee.md)
 - [Cracked Wheat Bread](Recipes/Cracked-Wheat-Bread.md)
 - [Italian Sausage Crescent Braid](Recipes/Italian-Sausage-Crescent-Braid.md)
-- [Kitchen Reference Cards](Recipes/Kitchen-Reference-Cards.md)
 - [Monkey Bread](Recipes/Monkey-Bread.md)
 - [The Best Homemade Alfredo Sauce Ever](Recipes/The-Best-Homemade-Alfredo-Sauce-Ever.md)
 
@@ -255,8 +246,12 @@ These are recipes we generally only make during the holidays.
 - [Ice Cream in a Bag](Recipes/Ice-Cream-in-a-Bag.md)
 - [Instant Pudding Ice Cream](Recipes/Instant-Pudding-Ice-Cream.md)
 
-# New Finds
-Recipes I've found but have not yet tried, or that have not entered common use.
+# Holiday Menus
+These are recipes we generally only make during the holidays.
 
-- [Sweet Glazed Honey Baked Ham](Recipes/Sweet-Glazed-Honey-Baked-Ham.md)
-- [Chef Zealand Mac and Cheese](Recipes/Chef-Zealand-Mac-and-Cheese.md)
+## Thanksgiving
+- [Turkey Electric Roaster](Recipes/Turkey-Electric-Roaster.md)
+- [Cornbread Dressing](Recipes/Cornbread-Dressing.md)
+- [Rice Pilaf](Recipes/Rice-Pilaf.md)
+- [Sweet Potato Casserole](Recipes/Sweet-Potato-Casserole.md)
+- [Green Stuff](Recipes/Green-Stuff.md)
