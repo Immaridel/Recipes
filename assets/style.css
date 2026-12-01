@@ -28,6 +28,7 @@
   --accent-soft: #fbeadd;
   --hover: #f0ebe2;
   --mark: #ffe9a8;
+  --crest-angle: -27deg;
 }
 
 /* Paper — cool neutral white with a slate-blue accent. */
@@ -43,6 +44,7 @@
   --accent-soft: #e8ecf3;
   --hover: #eef1f5;
   --mark: #fdf1c0;
+  --crest-angle: 177deg;
 }
 
 /* Sky — soft blue page with a deep ocean accent. */
@@ -58,6 +60,7 @@
   --accent-soft: #dcecf8;
   --hover: #eaf2f9;
   --mark: #ffe9a8;
+  --crest-angle: 159deg;
 }
 
 /* Sage — pale green-grey with a forest accent. */
@@ -73,6 +76,7 @@
   --accent-soft: #ddeedd;
   --hover: #ecf2ea;
   --mark: #e9f0c8;
+  --crest-angle: 91deg;
 }
 
 /* Lilac — pale violet with a deep purple accent. */
@@ -88,6 +92,7 @@
   --accent-soft: #e9e1f8;
   --hover: #f0ecf7;
   --mark: #ffe9a8;
+  --crest-angle: 221deg;
 }
 
 /* Dark palettes ----------------------------------------------------------- */
@@ -108,6 +113,8 @@
   --hover: #232731;
   --mark: #4b3a78;
   --shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+  --crest-angle: 215deg;
+  --crest-fix: contrast(0.8) brightness(1.2);
 }
 
 /* Ember — the original warm dark (kept as a choice). */
@@ -125,6 +132,8 @@
   --hover: #2e2a26;
   --mark: #6b5514;
   --shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+  --crest-angle: -14deg;
+  --crest-fix: contrast(0.8) brightness(1.2);
 }
 
 /* Midnight — deep navy with blue/cyan accents. */
@@ -142,6 +151,8 @@
   --hover: #1a2536;
   --mark: #3d4f6e;
   --shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+  --crest-angle: 176deg;
+  --crest-fix: contrast(0.8) brightness(1.2);
 }
 
 /* Forest — dark green-black with mint/teal accents. */
@@ -159,6 +170,8 @@
   --hover: #1b281f;
   --mark: #41593f;
   --shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+  --crest-angle: 89deg;
+  --crest-fix: contrast(0.8) brightness(1.2);
 }
 
 /* Mono — OLED true-black, cool greys only. */
@@ -176,6 +189,8 @@
   --hover: #151619;
   --mark: #3a3b44;
   --shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+  --crest-angle: 181deg;
+  --crest-fix: contrast(0.85) brightness(1.2);
 }
 
 * { box-sizing: border-box; }
@@ -594,33 +609,23 @@ main { min-width: 0; }
   font-weight: 700;
   letter-spacing: 0.02em;
 }
-/* Mono crest image + a tint layer that follows the active palette:
-   mix-blend-mode "color" keeps the artwork's shading but takes hue and
-   saturation from --accent; the mask confines the tint to the artwork's
-   silhouette. */
+/* The crest ships desaturated and each palette colors it: sepia maps the
+   shading onto a warm ramp, hue-rotate swings the ramp onto the palette's
+   accent hue, and dark palettes lift brightness so the shield's dark field
+   doesn't melt into the page. */
 .crest-wrap {
-  --crest-src: url(Cameron-Family-Crest-mono.webp);
-  position: relative;
   display: inline-grid;
-  isolation: isolate;
   transition: transform 0.3s ease;
 }
 .crest-wrap:hover { transform: scale(1.03); }
-.crest-wrap::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: var(--accent);
-  mix-blend-mode: color;
-  -webkit-mask-image: var(--crest-src);
-  mask-image: var(--crest-src);
-  pointer-events: none;
+.crest-wrap img {
+  filter: sepia(1) saturate(1.9) hue-rotate(var(--crest-angle, 0deg)) var(--crest-fix,);
 }
 .crest {
   width: min(46vmin, 420px);
   height: auto;
-  filter: drop-shadow(0 14px 26px rgb(0 0 0 / 0.28));
 }
+.hero .crest-wrap { filter: drop-shadow(0 14px 26px rgb(0 0 0 / 0.28)); }
 
 .prose {
   position: relative;
