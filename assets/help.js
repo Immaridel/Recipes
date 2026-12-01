@@ -2,7 +2,7 @@
 // search over every recipe, theme switching, and the mobile nav drawer.
 // Navigation tree building lives in help-navigation.js.
 
-import { parseReadme, buildNav, setActiveNav, CHEVRON } from "./help-navigation.js";
+import { parseReadme, buildNav, setActiveNav, CHEVRON, starIcon } from "./help-navigation.js";
 
 const HOME = "README.md";
 
@@ -233,6 +233,7 @@ async function buildIndex(paths) {
 
 const searchInput = $("#search-input");
 const resultsBox = $("#search-results");
+const searchScrim = $("#search-scrim");
 const resultList = $("#sr-list");
 const statusBox = $("#sr-status");
 const rxEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -288,15 +289,28 @@ function renderResults() {
 function closeSearch() {
   resultsBox.hidden = true;
   searchInput.setAttribute("aria-expanded", "false");
+  document.body.classList.remove("search-open");
+  searchScrim.hidden = true;
 }
 
 function wireSearch() {
   let timer = 0;
+  // On small screens focusing the field turns it into a full-width panel
+  // above a dimmed page so the results get real width.
+  const mobile = window.matchMedia("(max-width: 920px)");
+  const setOverlay = (on) => {
+    document.body.classList.toggle("search-open", on);
+    searchScrim.hidden = !on;
+  };
+  mobile.addEventListener("change", (e) => {
+    if (!e.matches) setOverlay(false);
+  });
   searchInput.addEventListener("input", () => {
     clearTimeout(timer);
     timer = setTimeout(renderResults, 120);
   });
   searchInput.addEventListener("focus", () => {
+    if (mobile.matches) setOverlay(true);
     if (searchInput.value.trim()) renderResults();
   });
   searchInput.addEventListener("keydown", (e) => {
@@ -321,7 +335,9 @@ function wireSearch() {
     }
   });
   document.addEventListener("click", (e) => {
-    if (!e.target.closest(".search")) closeSearch();
+    if (e.target.closest(".search")) return;
+    closeSearch();
+    if (mobile.matches) searchInput.blur();
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "/" && !e.target.closest("input, textarea, select, a, button")) {
@@ -507,12 +523,6 @@ const favMenu = $("#fav-menu");
 let closePaletteMenu = () => {};
 let closeFavMenu = () => {};
 
-const starIcon = (on) =>
-  '<svg viewBox="0 0 24 24" width="19" height="19" ' +
-  `fill="${on ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.7" ` +
-  'stroke-linejoin="round" aria-hidden="true">' +
-  '<path d="m12 3.4 2.6 5.3 5.9.86-4.25 4.14 1 5.87L12 16.86l-5.25 2.71 1-5.87L3.5 9.56l5.9-.86Z"/></svg>';
-
 const isFav = (path) => prefs.favorites.includes(path);
 
 function updateFavButton() {
@@ -525,6 +535,7 @@ function toggleFav(path) {
     : [...prefs.favorites, path];
   savePrefs();
   updateFavButton();
+  syncNavStars();
   if (!favMenu.hidden) renderFavMenu();
 }
 
@@ -546,6 +557,23 @@ function favMark(path) {
     paint();
   });
   return b;
+}
+
+// Stars in the sidebar recipe rows mirror the favorites list.
+function syncNavStars() {
+  for (const b of sidebar.querySelectorAll(".nav-star")) {
+    const on = isFav(b.dataset.path);
+    b.classList.toggle("on", on);
+    b.innerHTML = starIcon(on);
+    b.setAttribute("aria-pressed", String(on));
+  }
+}
+
+function wireNavStars() {
+  sidebar.addEventListener("click", (e) => {
+    const star = e.target.closest(".nav-star");
+    if (star) toggleFav(star.dataset.path);
+  });
 }
 
 // Favorites grouped by nav category (crumbs minus the book), README order.
@@ -709,6 +737,42 @@ function wireMenu() {
   window.addEventListener("hashchange", () => open(false));
 }
 
+/* ---------------------------------------------------------- imgur lightbox */
+
+const lightbox = $("#lightbox");
+const lightboxImg = $("#lightbox-img");
+
+function wireLightbox() {
+  // Imgur post links (https://imgur.com/<id>) open the photo in an overlay;
+  // clicking the photo opens the original post in a new tab, clicking the
+  // dimmed surround closes it.
+  const IMGUR = /^https?:\/\/imgur\.com\/([A-Za-z0-9]+)\/?$/i;
+  const openPost = (href) => window.open(href, "_blank", "noopener");
+  lightboxImg.onerror = () => {
+    lightbox.hidden = true;
+    openPost(lightbox.dataset.href);
+  };
+  content.addEventListener("click", (e) => {
+    const a = e.target.closest("a[href]");
+    if (!a) return;
+    const m = a.href.match(IMGUR);
+    if (!m) return;
+    lightboxImg.src = `https://i.imgur.com/${m[1]}.jpg`;
+    lightboxImg.alt = a.textContent.trim() || "Recipe photo";
+    lightboxImg.title = "Open on Imgur";
+    lightbox.dataset.href = a.href;
+    lightbox.hidden = false;
+    e.preventDefault();
+  });
+  lightbox.addEventListener("click", (e) => {
+    if (e.target === lightboxImg) openPost(lightbox.dataset.href);
+    else lightbox.hidden = true;
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !lightbox.hidden) lightbox.hidden = true;
+  });
+}
+
 /* ------------------------------------------------------------------- boot */
 
 async function main() {
@@ -721,9 +785,12 @@ async function main() {
   wireCookieBanner();
   wireMenu();
   wireSearch();
+  wireLightbox();
+  wireNavStars();
 
   const readme = await getText(HOME);
   entries = buildNav(parseReadme(readme), sidebar);
+  syncNavStars();
 
   window.addEventListener("hashchange", () => {
     showPage(currentPath());

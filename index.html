@@ -70,6 +70,7 @@
 <div class="layout">
   <nav id="sidebar" aria-label="Recipe categories"></nav>
   <div id="backdrop"></div>
+  <div id="search-scrim" hidden></div>
   <main id="content" tabindex="-1">
     <article class="prose"><p>Loading recipes…</p></article>
   </main>
@@ -110,6 +111,10 @@
       <button id="confirm-clear-ok" class="cb-btn cb-warn">Clear cookie</button>
     </div>
   </div>
+</div>
+
+<div id="lightbox" role="dialog" aria-modal="true" aria-label="Recipe photo" hidden>
+  <img id="lightbox-img" alt="Recipe photo">
 </div>
 </body>
 </html>

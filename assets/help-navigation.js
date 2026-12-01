@@ -6,6 +6,12 @@ export const CHEVRON =
   '<path d="M5 3l6 5-6 5" fill="none" stroke="currentColor" stroke-width="2" ' +
   'stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
+export const starIcon = (on) =>
+  '<svg viewBox="0 0 24 24" width="19" height="19" ' +
+  `fill="${on ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.7" ` +
+  'stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="m12 3.4 2.6 5.3 5.9.86-4.25 4.14 1 5.87L12 16.86l-5.25 2.71 1-5.87L3.5 9.56l5.9-.86Z"/></svg>';
+
 // Parse README.md into a tree: books (H1) → sections (H2/H3) → recipe links.
 export function parseReadme(md) {
   const books = [];
@@ -71,12 +77,20 @@ function renderNode(node, trail, entries) {
     for (const link of node.links) {
       entries.set(link.path, { title: link.title, crumbs: linkCrumbs });
       const item = document.createElement("li");
+      item.className = "nav-item";
       const a = document.createElement("a");
       a.className = "nav-link";
       a.dataset.path = link.path;
       a.href = "#/" + encodeURI(link.path);
       a.textContent = link.title;
-      item.append(a);
+      const star = document.createElement("button");
+      star.type = "button";
+      star.className = "nav-star";
+      star.dataset.path = link.path;
+      star.setAttribute("aria-pressed", "false");
+      star.setAttribute("aria-label", `Toggle favorite: ${link.title}`);
+      star.innerHTML = starIcon(false);
+      item.append(a, star);
       ul.append(item);
     }
     children.append(ul);

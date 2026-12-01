@@ -553,6 +553,25 @@ mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 2
 }
 .nav-link.active::before { transform: scaleY(1); }
 
+.nav-item { display: flex; align-items: center; }
+.nav-item > .nav-link { flex: 1; min-width: 0; }
+.nav-star {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.nav-star:hover { background: var(--hover); color: var(--accent); }
+.nav-star.on { color: var(--accent); }
+.nav-star svg { pointer-events: none; }
+
 /* ------------------------------------------------------------------- content */
 
 main { min-width: 0; }
@@ -643,6 +662,33 @@ main { min-width: 0; }
   #menu-btn { display: grid; }
   .brand { margin-right: auto; }
   .search { max-width: none; }
+
+  /* The star sits left of the search bar, so an 18.5rem right-anchored
+     dropdown would hang off the left edge; pin it to the viewport instead. */
+  .fav-menu {
+    position: fixed;
+    top: calc(var(--header-h) + 0.4rem);
+    left: 0.6rem;
+    right: 0.6rem;
+    width: auto;
+    max-width: none;
+    max-height: calc(100dvh - var(--header-h) - 1.2rem);
+    overflow-y: auto;
+  }
+
+  body.search-open .search {
+    position: fixed;
+    top: 0.6rem;
+    left: 0.6rem;
+    right: 0.6rem;
+    z-index: 60;
+    padding: 0.55rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  body.search-open .search-results { max-height: min(60dvh, 28rem); }
 
   #sidebar {
     position: fixed;
@@ -736,6 +782,37 @@ main { min-width: 0; }
 .modal p { margin: 0 0 1rem; font-size: 0.88rem; color: var(--muted); }
 .cb-allow { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
 
+/* ------------------------------------------------------------ search scrim */
+
+#search-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgb(0 0 0 / 0.45);
+}
+#search-scrim[hidden] { display: none; }
+
+/* ----------------------------------------------------------- imgur lightbox */
+
+#lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: rgb(0 0 0 / 0.75);
+  animation: pop 0.2s ease;
+}
+#lightbox[hidden] { display: none; }
+#lightbox img {
+  max-width: min(94vw, 72rem);
+  max-height: 86dvh;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
 /* ------------------------------------------------------------------- extras */
 
 @media (prefers-reduced-motion: reduce) {
@@ -743,7 +820,7 @@ main { min-width: 0; }
 }
 
 @media print {
-  .topbar, #sidebar, #backdrop, .skip-link, #cookie-banner, .fav-mark, .modal-backdrop { display: none !important; }
+  .topbar, #sidebar, #backdrop, #search-scrim, .skip-link, #cookie-banner, .fav-mark, .modal-backdrop, #lightbox { display: none !important; }
   .layout { grid-template-columns: 1fr; }
   .prose { max-width: none; padding: 0; }
 }
