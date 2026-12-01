@@ -334,8 +334,15 @@ function wireSearch() {
       }
     }
   });
+  // On touch, focusing first repositions the panel (search-open), so the
+  // synthesized click can land outside `.search`; only treat the press as
+  // "outside" when the pointerdown started there.
+  let downInSearch = false;
+  document.addEventListener("pointerdown", (e) => {
+    downInSearch = !!e.target.closest(".search");
+  }, true);
   document.addEventListener("click", (e) => {
-    if (e.target.closest(".search")) return;
+    if (e.target.closest(".search") || downInSearch) return;
     closeSearch();
     if (mobile.matches) searchInput.blur();
   });
@@ -776,6 +783,14 @@ function wireLightbox() {
 /* ------------------------------------------------------------------- boot */
 
 async function main() {
+  // The mobile topbar wraps the search onto its own row; keep --header-h
+  // synced to the real height so drawer, backdrop, and menus sit flush.
+  const topbar = $(".topbar");
+  const setHeaderH = () =>
+    document.documentElement.style.setProperty("--header-h", `${topbar.offsetHeight}px`);
+  setHeaderH();
+  window.addEventListener("resize", setHeaderH);
+
   buildPaletteMenu();
   applyTheme();
   wireTheme();

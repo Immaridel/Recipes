@@ -661,7 +661,13 @@ main { min-width: 0; }
 
   #menu-btn { display: grid; }
   .brand { margin-right: auto; }
-  .search { max-width: none; }
+
+  /* One row is too crowded for a phone; wrap the search onto its own
+     full-width second row so it gets usable width. --header-h is kept
+     synced to the real topbar height from JS. */
+  .topbar { flex-wrap: wrap; height: auto; padding: 0.5rem 1rem 0.55rem; row-gap: 0.45rem; }
+  .search { order: 4; flex: 1 1 100%; max-width: none; }
+  #help-btn, #theme-btn, #palette-wrap { order: 3; }
 
   /* The star sits left of the search bar, so an 18.5rem right-anchored
      dropdown would hang off the left edge; pin it to the viewport instead. */
@@ -676,6 +682,9 @@ main { min-width: 0; }
     overflow-y: auto;
   }
 
+  /* the topbar is a stacking context, so the panel inside it needs the
+     whole bar lifted above the scrim to stay clickable */
+  body.search-open .topbar { z-index: 56; }
   body.search-open .search {
     position: fixed;
     top: 0.6rem;
