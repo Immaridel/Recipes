@@ -145,8 +145,8 @@ async function showPage(path) {
     content.innerHTML =
       `<div class="hero fade">
          <h1>Cameron Family Recipes</h1>
-         <img class="crest" src="assets/Cameron-Family-Crest.webp"
-              alt="Cameron family crest" width="500" height="500">
+         <span class="crest-wrap"><img class="crest" src="assets/Cameron-Family-Crest-mono.webp"
+              alt="Cameron family crest" width="500" height="500"></span>
        </div>`;
     setActiveNav(sidebar, path);
     return;
