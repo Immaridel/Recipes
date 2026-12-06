@@ -45,6 +45,7 @@ The whole collection — Terri's Google Drive export, Rachel's menu recipes, and
 - [Crockpot Brown Sugar Balsamic Glazed Pork Tenderloin](Recipes/Crockpot-Brown-Sugar-Balsamic-Glazed-Pork-Tenderloin.md)
 - [Easy Brisket](Recipes/Easy-Brisket.md)
 - [Mom's Cameron Casserole](Recipes/Moms-Cameron-Casserole.md)
+- [Rachel's Chicken Fried Streak](Recipes/Rachels-Chicken-Fried-Streak.md)
 - [Ravioli Casserole](Recipes/Ravioli-Casserole.md)
 - [Slow Cooked Meat Loaf and Potatoes](Recipes/Slow-Cooked-Meat-Loaf-and-Potatoes.md)
 - [Slow Cooked Salisbury Steak](Recipes/Slow-Cooked-Salisbury-Steak.md)

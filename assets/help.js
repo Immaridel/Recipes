@@ -3,6 +3,12 @@
 // Navigation tree building lives in help-navigation.js.
 
 import { parseReadme, buildNav, setActiveNav, CHEVRON, starIcon } from "./help-navigation.js";
+import {
+  indexIngredientNames,
+  ruleFor,
+  scaleQuantityText,
+  scrubMethodText,
+} from "./ingredients.js";
 
 const HOME = "README.md";
 
@@ -159,6 +165,8 @@ async function showPage(path) {
     const title = entry ? entry.title : (md.match(/^#\s+(.+)$/m)?.[1] ?? path);
     document.title = `${title} — Cameron Family Recipes`;
     if (entry) content.querySelector("article")?.append(favMark(path));
+    batchOn = false; // batch toggles never carry across pages
+    applyIngredientTransforms();
   } catch {
     content.innerHTML =
       `<article class="prose fade"><h1>Not found</h1>` +
@@ -171,6 +179,7 @@ async function showPage(path) {
 
 let entries = new Map(); // path → {title, crumbs}
 const docs = new Map(); // path → lowercased file text
+const ingredientVocab = new Map(); // lowercased name → { name, recipes }
 let indexedCount = 0;
 let indexedTotal = 0;
 
@@ -220,7 +229,9 @@ async function buildIndex(paths) {
     while (queue.length) {
       const path = queue.shift();
       try {
-        docs.set(path, (await getText(path)).toLowerCase());
+        const raw = await getText(path);
+        docs.set(path, raw.toLowerCase());
+        indexIngredientNames(raw, ingredientVocab);
       } catch { /* missing files are simply not searchable */ }
       indexedCount++;
       updateSearchStatus();
@@ -375,7 +386,7 @@ const DARK_THEMES = [
   { id: "forest", name: "Forest (green)" },
   { id: "mono", name: "Mono (true black)" },
 ];
-const DEFAULTS = { mode: "auto", light: "linen", dark: "slate", favorites: [], favCollapsed: [] };
+const DEFAULTS = { mode: "auto", light: "linen", dark: "slate", favorites: [], favCollapsed: [], rules: [] };
 
 const themeBtn = $("#theme-btn");
 const paletteBtn = $("#palette-btn");
@@ -405,6 +416,18 @@ function loadPrefs() {
   if (!DARK_THEMES.some((t) => t.id === p.dark)) p.dark = DEFAULTS.dark;
   p.favorites = Array.isArray(p.favorites) ? p.favorites.filter((s) => typeof s === "string") : [];
   p.favCollapsed = Array.isArray(p.favCollapsed) ? p.favCollapsed.filter((s) => typeof s === "string") : [];
+  p.rules = Array.isArray(p.rules)
+    ? p.rules
+        .filter((r) => r && typeof r.name === "string" && r.name.trim())
+        .map((r) => {
+          const name = r.name.trim().slice(0, 80);
+          const v = Number(r.factor);
+          const factor = Number.isFinite(v) && v > 0 && v <= 100 ? v : 0.5;
+          return r.exclude
+            ? { name, exclude: true }
+            : { name, mode: ["half", "double", "custom"].includes(r.mode) ? r.mode : "half", factor };
+        })
+    : [];
   return p;
 }
 
@@ -505,6 +528,7 @@ function wirePaletteMenu() {
     if (on) {
       syncConsentNote();
       closeFavMenu(); // topbar dropdowns are mutually exclusive
+      closePrefsMenu();
     }
   };
   closePaletteMenu = () => open(false);
@@ -529,6 +553,7 @@ const favMenu = $("#fav-menu");
 // Cross-close hooks, assigned by each menu's wire function.
 let closePaletteMenu = () => {};
 let closeFavMenu = () => {};
+let closePrefsMenu = () => {};
 
 const isFav = (path) => prefs.favorites.includes(path);
 
@@ -642,6 +667,7 @@ function wireFavMenu() {
     if (on) {
       renderFavMenu();
       closePaletteMenu(); // topbar dropdowns are mutually exclusive
+      closePrefsMenu();
     }
   };
   closeFavMenu = () => open(false);
@@ -744,6 +770,264 @@ function wireMenu() {
   window.addEventListener("hashchange", () => open(false));
 }
 
+/* ------------------------------------------- ingredient rules & batch scaling */
+
+let batchOn = false;
+
+const prefsBtn = $("#prefs-btn");
+const prefsMenu = $("#prefs-menu");
+
+// Headings whose sibling lists are ingredient or method sections. h3
+// subsections (### Topping, …) belong to the enclosing section.
+function sectionSiblings(heading) {
+  const out = [];
+  let n = heading.nextElementSibling;
+  while (n && n.tagName !== "H2") {
+    out.push(n);
+    n = n.nextElementSibling;
+  }
+  return out;
+}
+
+const firstText = (el) =>
+  el.firstChild && el.firstChild.nodeType === Node.TEXT_NODE ? el.firstChild : el;
+
+function applyIngredientTransforms() {
+  const article = content.querySelector("article");
+  if (!article) return;
+  for (const h2 of article.querySelectorAll("h2")) {
+    const t = h2.textContent.trim().toLowerCase();
+    if (t === "ingredients") applyToIngredients(h2);
+    else if (t === "method" || t === "directions") applyToMethod(h2);
+  }
+}
+
+function ensureBatchButton(h2) {
+  let btn = h2.nextElementSibling;
+  if (!btn || !btn.classList.contains("batch-btn")) {
+    btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "batch-btn";
+    btn.addEventListener("click", () => {
+      batchOn = !batchOn;
+      applyIngredientTransforms();
+    });
+    h2.after(btn);
+  }
+  btn.textContent = batchOn ? "Single Batch" : "Double Batch";
+  btn.title = batchOn
+    ? "Back to the amounts written in the recipe"
+    : "Double every measurement on this page";
+  btn.setAttribute("aria-pressed", String(batchOn));
+}
+
+function applyToIngredients(h2) {
+  ensureBatchButton(h2);
+  for (const sec of sectionSiblings(h2)) {
+    if (sec.tagName !== "UL" && sec.tagName !== "OL") continue;
+    for (const li of sec.querySelectorAll(":scope > li")) {
+      // original markup is captured once; every pass restores before scaling
+      if (!("orig" in li.dataset)) li.dataset.orig = li.innerHTML;
+      li.innerHTML = li.dataset.orig;
+      li.classList.remove("li-excluded");
+      const text = (li.textContent || "").replace(/\s+/g, " ").trim();
+      if (!text) continue;
+      const rule = ruleFor(prefs.rules, text);
+      if (rule && rule.exclude) {
+        li.classList.add("li-excluded");
+        continue;
+      }
+      // rule factor composes with the batch toggle: half rule × 2 batch = full
+      const factor = (rule ? rule.factor : 1) * (batchOn ? 2 : 1);
+      if (!(factor > 0) || factor === 1) continue;
+      const out = scaleQuantityText(text, factor);
+      if (out === null) continue; // "to taste" and friends: untouched
+      if (![...li.childNodes].some((n) => n.nodeType === Node.ELEMENT_NODE)) {
+        li.textContent = out;
+      } else {
+        // links/images inside the line are preserved; the amount lives in
+        // the leading text run
+        const head = (li.firstChild && li.firstChild.nodeType === Node.TEXT_NODE
+          ? li.firstChild.textContent
+          : text).trim();
+        const headOut = scaleQuantityText(head, factor);
+        if (headOut !== null && headOut !== head) firstText(li).textContent = headOut + " ";
+      }
+    }
+  }
+}
+
+function applyToMethod(h2) {
+  const exclusions = prefs.rules.filter((r) => r.exclude).map((r) => r.name);
+  for (const sec of sectionSiblings(h2)) {
+    if (sec.tagName === "P") {
+      scrubItem(sec, exclusions);
+    } else if (sec.tagName === "UL" || sec.tagName === "OL") {
+      for (const it of sec.querySelectorAll("li")) scrubItem(it, exclusions);
+    }
+  }
+}
+
+function scrubItem(it, exclusions) {
+  if (!("origtext" in it.dataset)) it.dataset.origtext = it.textContent;
+  it.textContent = it.dataset.origtext;
+  it.classList.remove("li-excluded");
+  if (!exclusions.length) return;
+  const { text, empty } = scrubMethodText(it.textContent, exclusions);
+  if (empty) {
+    it.classList.add("li-excluded");
+    return;
+  }
+  it.textContent = text;
+}
+
+/* preferences menu ------------------------------------------------------ */
+
+const RULE_MODES = ["half", "double", "custom", "exclude"];
+
+function addRule(name) {
+  name = name.trim();
+  if (!name) return;
+  if (!prefs.rules.some((r) => r.name.toLowerCase() === name.toLowerCase()))
+    prefs.rules.push({ name, mode: "half", factor: 0.5 });
+  savePrefs();
+  renderPrefsMenu();
+  applyIngredientTransforms();
+  $("#pi-input")?.focus();
+}
+
+function setRuleMode(i, mode) {
+  const r = prefs.rules[i];
+  if (!r) return;
+  if (mode === "exclude") {
+    r.exclude = true;
+    delete r.mode;
+    delete r.factor;
+  } else {
+    r.exclude = false;
+    if (mode === "half") { r.mode = "half"; r.factor = 0.5; }
+    else if (mode === "double") { r.mode = "double"; r.factor = 2; }
+    else { r.mode = "custom"; if (!(r.factor > 0)) r.factor = 1.5; }
+  }
+  savePrefs();
+  renderPrefsMenu();
+  applyIngredientTransforms();
+}
+
+function renderPrefsMenu() {
+  const rows = prefs.rules
+    .map((r, i) => {
+      const mode = r.exclude ? "exclude" : r.mode;
+      const btn = (m, label) =>
+        `<button type="button" class="pi-mode${mode === m ? " on" : ""}" data-mode="${m}" data-i="${i}">${label}</button>`;
+      const custom = mode === "custom"
+        ? `<input class="pi-custom on" type="number" min="0.25" max="100" step="0.25" value="${r.factor}" data-i="${i}" aria-label="Custom multiplier for ${esc(r.name)}">`
+        : btn("custom", "Custom");
+      return `<div class="pi-rule"><span class="pi-name" title="${esc(r.name)}">${esc(r.name)}</span>${btn("half", "½×")}${btn("double", "2×")}${custom}${btn("exclude", "Exclude")}<button type="button" class="pi-mode pi-del" data-del="${i}" title="Remove rule" aria-label="Remove rule for ${esc(r.name)}">×</button></div>`;
+    })
+    .join("");
+  prefsMenu.innerHTML =
+    `<div class="pm-title">Ingredient rules</div>
+     <div class="pi-search">
+       <input id="pi-input" type="text" placeholder="Ingredient name…" autocomplete="off" spellcheck="false" aria-label="Search ingredients to add a rule">
+       <div id="pi-suggest" class="pi-suggest" hidden></div>
+     </div>
+     <div class="pi-rules">${rows || '<p class="pi-empty">No rules yet. Search for an ingredient, then choose ½×, 2×, a custom multiplier, or Exclude — applied on every recipe.</p>'}</div>
+     <p class="pi-note">Excluded ingredients are removed from Ingredients lists and from the Method text.</p>`;
+}
+
+function suggestIngredients(q) {
+  const key = q.trim().toLowerCase();
+  if (!key) return [];
+  return [...ingredientVocab.values()]
+    .filter((e) => e.name.toLowerCase().includes(key))
+    .sort((a, b) => b.recipes - a.recipes || a.name.localeCompare(b.name))
+    .slice(0, 12);
+}
+
+function renderSuggest() {
+  const input = $("#pi-input");
+  const box = $("#pi-suggest");
+  if (!input || !box) return;
+  const q = input.value.trim();
+  const list = suggestIngredients(q);
+  let html = list
+    .map(
+      (e) =>
+        `<button type="button" class="pi-sug" data-add="${esc(e.name)}"><span>${esc(e.name)}</span><span class="pi-count">${e.recipes} recipe${e.recipes > 1 ? "s" : ""}</span></button>`,
+    )
+    .join("");
+  if (q && !list.some((e) => e.name.toLowerCase() === q.toLowerCase()))
+    html += `<button type="button" class="pi-sug pi-add" data-add="${esc(q)}"><span>Add “${esc(q)}”</span></button>`;
+  box.innerHTML = html;
+  box.hidden = !html;
+}
+
+function wirePrefsMenu() {
+  const open = (on) => {
+    prefsMenu.hidden = !on;
+    prefsBtn.setAttribute("aria-expanded", String(on));
+    if (on) {
+      renderPrefsMenu();
+      closePaletteMenu(); // topbar dropdowns are mutually exclusive
+      closeFavMenu();
+    }
+  };
+  closePrefsMenu = () => open(false);
+  prefsBtn.addEventListener("click", () => open(prefsMenu.hidden));
+
+  let piTimer = 0;
+  prefsMenu.addEventListener("input", (e) => {
+    if (!e.target.closest("#pi-input")) return;
+    clearTimeout(piTimer);
+    piTimer = setTimeout(renderSuggest, 120); // same debounce feel as search
+  });
+  prefsMenu.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.closest("#pi-input")) {
+      e.preventDefault();
+      if (e.target.value.trim()) addRule(e.target.value);
+    }
+  });
+  prefsMenu.addEventListener("click", (e) => {
+    const add = e.target.closest("[data-add]");
+    if (add) return addRule(add.dataset.add);
+    const del = e.target.closest("[data-del]");
+    if (del) {
+      prefs.rules.splice(+del.dataset.del, 1);
+      savePrefs();
+      renderPrefsMenu();
+      applyIngredientTransforms();
+      return;
+    }
+    const m = e.target.closest("[data-mode]");
+    if (m) setRuleMode(+m.dataset.i, m.dataset.mode);
+  });
+  prefsMenu.addEventListener("change", (e) => {
+    const inp = e.target.closest(".pi-custom");
+    if (!inp) return;
+    const r = prefs.rules[+inp.dataset.i];
+    const v = Number(inp.value);
+    if (r && Number.isFinite(v) && v > 0 && v <= 100) {
+      r.exclude = false;
+      r.mode = "custom";
+      r.factor = v;
+      savePrefs();
+      applyIngredientTransforms();
+    }
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#prefs-wrap")) open(false);
+  });
+  window.addEventListener("hashchange", () => open(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !prefsMenu.hidden) {
+      open(false);
+      prefsBtn.focus();
+    }
+  });
+}
+
 /* ---------------------------------------------------------- imgur lightbox */
 
 const lightbox = $("#lightbox");
@@ -796,6 +1080,7 @@ async function main() {
   wireTheme();
   wirePaletteMenu();
   wireFavMenu();
+  wirePrefsMenu();
   wireClearConfirm();
   wireCookieBanner();
   wireMenu();

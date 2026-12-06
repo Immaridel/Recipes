@@ -271,7 +271,8 @@ body {
 .menu-wrap { position: relative; }
 
 .palette-menu,
-.fav-menu {
+.fav-menu,
+.prefs-menu {
   position: absolute;
   top: calc(100% + 0.45rem);
   right: 0;
@@ -387,6 +388,104 @@ body {
   margin: 0;
   padding: 0.4rem 0.55rem 0.25rem;
   font-size: 0.8rem;
+  color: var(--muted);
+}
+
+/* -------------------------------------------------------- preferences menu */
+
+.pi-search { position: relative; padding: 0 0.15rem; }
+.pi-search input {
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 3px);
+  background: var(--surface-2);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.85rem;
+}
+.pi-search input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.pi-suggest {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  right: 0;
+  z-index: 45;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 3px);
+  box-shadow: var(--shadow);
+  max-height: 12rem;
+  overflow-y: auto;
+  animation: pop 0.15s ease;
+}
+.pi-sug {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  background: none;
+  border: 0;
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.83rem;
+  text-align: left;
+  cursor: pointer;
+}
+.pi-sug:hover { background: var(--hover); color: var(--accent); }
+.pi-count { font-size: 0.7rem; color: var(--muted); white-space: nowrap; }
+.pi-add span { color: var(--accent); }
+.pi-rules { margin-top: 0.5rem; }
+.pi-rule {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  padding: 0.4rem 0.55rem;
+  border-top: 1px solid var(--border);
+}
+.pi-name {
+  flex: 1 1 100%;
+  font-size: 0.83rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pi-mode {
+  padding: 0.22rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+.pi-mode:hover { background: var(--hover); }
+.pi-mode.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+.pi-del { padding: 0.22rem 0.45rem; color: var(--muted); }
+.pi-del:hover { color: var(--error); border-color: var(--error); }
+.pi-custom {
+  width: 4.3rem;
+  padding: 0.22rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.74rem;
+}
+.pi-custom.on { border-color: var(--accent); }
+.pi-empty {
+  margin: 0;
+  padding: 0.4rem 0.55rem 0.25rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.pi-note {
+  margin: 0.55rem 0.15rem 0.1rem;
+  font-size: 0.72rem;
   color: var(--muted);
 }
 
@@ -655,6 +754,22 @@ main { min-width: 0; }
 .prose ul, .prose ol { padding-left: 1.4rem; }
 .prose li { margin: 0.3rem 0; }
 .prose li::marker { color: var(--accent); }
+.batch-btn {
+  display: inline-block;
+  margin: 0 0 0.55rem;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.batch-btn:hover { background: var(--hover); color: var(--accent); }
+.batch-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+.li-excluded { display: none; }
 .prose a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .prose a:hover { text-decoration-thickness: 2px; }
 .prose code, .prose pre {
@@ -693,11 +808,12 @@ main { min-width: 0; }
      synced to the real topbar height from JS. */
   .topbar { flex-wrap: wrap; height: auto; padding: 0.5rem 1rem 0.55rem; row-gap: 0.45rem; }
   .search { order: 4; flex: 1 1 100%; max-width: none; }
-  #help-btn, #theme-btn, #palette-wrap { order: 3; }
+  #help-btn, #theme-btn, #palette-wrap, #prefs-wrap { order: 3; }
 
   /* The star sits left of the search bar, so an 18.5rem right-anchored
      dropdown would hang off the left edge; pin it to the viewport instead. */
-  .fav-menu {
+  .fav-menu,
+  .prefs-menu {
     position: fixed;
     top: calc(var(--header-h) + 0.4rem);
     left: 0.6rem;
@@ -855,7 +971,7 @@ main { min-width: 0; }
 }
 
 @media print {
-  .topbar, #sidebar, #backdrop, #search-scrim, .skip-link, #cookie-banner, .fav-mark, .modal-backdrop, #lightbox { display: none !important; }
+  .topbar, #sidebar, #backdrop, #search-scrim, .skip-link, #cookie-banner, .fav-mark, .modal-backdrop, #lightbox, .batch-btn { display: none !important; }
   .layout { grid-template-columns: 1fr; }
   .prose { max-width: none; padding: 0; }
 }
