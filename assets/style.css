@@ -435,6 +435,12 @@ body {
   cursor: pointer;
 }
 .pi-sug:hover { background: var(--hover); color: var(--accent); }
+.pi-alias {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
 .pi-count { font-size: 0.7rem; color: var(--muted); white-space: nowrap; }
 .pi-add span { color: var(--accent); }
 .pi-rules { margin-top: 0.5rem; }

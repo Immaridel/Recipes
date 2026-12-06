@@ -8,6 +8,8 @@ import {
   ruleFor,
   scaleQuantityText,
   scrubMethodText,
+  eachPrefix,
+  parseQuantity,
 } from "./ingredients.js";
 
 const HOME = "README.md";
@@ -821,10 +823,134 @@ function ensureBatchButton(h2) {
   btn.setAttribute("aria-pressed", String(batchOn));
 }
 
+const wordCount = (s) => (s.match(/\S+/g) || []).length;
+
+// Split a raw ingredient line into per-ingredient segments when it names
+// several things: "2 tsp of salt and 1/2 tsp of black pepper",
+// "½ teaspoon each salt and pepper", "salt/pepper". Commas split only
+// alongside and/&/slash so prep tails ("1 cup sugar, packed") survive.
+function splitRawSegments(text) {
+  if (!/(?:\s+and\s+|\s*&\s*|(?<=\p{L})\/(?=\p{L}))/iu.test(text)) return null;
+  const re = /(?:\s+and\s+|\s*&\s*|(?<=\p{L})\s*[/,]\s*(?=\p{L}))/giu;
+  const parts = [];
+  const seps = [];
+  let prev = 0;
+  let m;
+  while ((m = re.exec(text))) {
+    if (/^\s*[/,]/.test(m[0]) && /^\s*(?:or|and|to|about)\b/iu.test(text.slice(m.index + m[0].length)))
+      continue; // "pepper, or to taste": the comma leads a phrase, not an ingredient
+    parts.push(text.slice(prev, m.index).trim());
+    seps.push(m[0].replace(/\s+/g, " ").trim());
+    prev = m.index + m[0].length;
+  }
+  parts.push(text.slice(prev).trim());
+  if (parts.length < 2 || parts.length > 4) return null;
+  if (parts.some((p) => !/[\p{L}]/u.test(p) || wordCount(p) > 5)) return null;
+  return { parts, seps };
+}
+
+// Returns true when the line was handled as a compound bullet: excluded
+// parts drop out (line hidden when all parts are), parts with different
+// effective amounts scale in place or split into separate bullets.
+function applyCompound(li, text) {
+  const raw = splitRawSegments(text);
+  if (!raw) return false;
+  const info = raw.parts.map((p) => ({ text: p, rule: ruleFor(prefs.rules, p) }));
+  if (!info.some((i) => i.rule)) return false; // rules name none of the parts
+  const shared = eachPrefix(text);
+
+  // effective factor per part: rule factor × batch, but only where the
+  // part (or the shared "each" prefix) actually carries a quantity
+  const eff = info.map((i) => {
+    if (!shared && !parseQuantity(i.text)) return 1;
+    return (i.rule && !i.rule.exclude ? i.rule.factor : 1) * (batchOn ? 2 : 1);
+  });
+  const ownQty = info.map((i) => {
+    const q = parseQuantity(i.text);
+    if (!q) return false;
+    if (shared) {
+      const e = /\beach\b/i.exec(i.text);
+      if (e && q.start < e.index) return false; // that quantity is the shared prefix
+    }
+    return true;
+  });
+
+  const kept = info.map((_, k) => k).filter((k) => !(info[k].rule && info[k].rule.exclude));
+  if (!kept.length) {
+    li.classList.add("li-excluded");
+    return true;
+  }
+  const keptF = kept.map((k) => eff[k]);
+  const joinKept = (texts) =>
+    kept
+      .reduce((acc, k, j) => (j === 0 ? texts[j] : acc + " " + (raw.seps[kept[j - 1]] || "and") + " " + texts[j]), "")
+      .replace(/\s*\/\s*/g, "/")
+      .replace(/\s+,/g, ",");
+
+  if (keptF.every((f) => f === keptF[0])) {
+    if (kept.length === info.length) {
+      if (keptF[0] !== 1) {
+        const out = scaleQuantityText(text, keptF[0], true);
+        if (out !== null) li.textContent = out;
+      }
+      return true;
+    }
+    // an ingredient was excluded: rebuild the line from the surviving parts
+    let rebuilt = joinKept(kept.map((k) => info[k].text));
+    if (kept.length === 1 && shared) rebuilt = rebuilt.replace(/\s*\beach\b[:,\s]*/gi, " ");
+    if (keptF[0] !== 1) {
+      const out = scaleQuantityText(rebuilt, keptF[0], true);
+      if (out !== null) rebuilt = out;
+    }
+    li.textContent = rebuilt.replace(/\s{2,}/g, " ").trim();
+    return true;
+  }
+
+  if (kept.every((k) => ownQty[k])) {
+    // every part brings its own measurement: scale each in place
+    li.textContent = joinKept(
+      kept.map((k, j) => scaleQuantityText(info[k].text, keptF[j], true) ?? info[k].text),
+    );
+    return true;
+  }
+
+  if (shared) {
+    // "½ teaspoon each salt and pepper": separate bullets so each part
+    // gets its own scaled share of the shared measurement
+    const texts = kept.map((k, j) => {
+      if (ownQty[k]) return scaleQuantityText(info[k].text, keptF[j], true) ?? info[k].text;
+      const base = scaleQuantityText(`${shared.quantity} ${shared.unit}`, keptF[j]) ?? `${shared.quantity} ${shared.unit}`;
+      const name = info[k].text.replace(/^[^,;]*?\beach\b[:,\s]*/i, "").trim() || info[k].text;
+      return `${base} ${name}`;
+    });
+    li.textContent = texts[0];
+    let prevEl = li;
+    for (const t of texts.slice(1)) {
+      const b = document.createElement("li");
+      b.className = "li-split";
+      b.textContent = t;
+      prevEl.after(b);
+      prevEl = b;
+    }
+    return true;
+  }
+
+  // parts mix measured and unmeasured without a shared prefix: scale the
+  // whole line by the one factor that differs from 1
+  const f = keptF.find((x) => x !== 1);
+  if (f) {
+    const out = scaleQuantityText(text, f, true);
+    if (out !== null) li.textContent = out;
+  }
+  return true;
+}
+
 function applyToIngredients(h2) {
   ensureBatchButton(h2);
   for (const sec of sectionSiblings(h2)) {
     if (sec.tagName !== "UL" && sec.tagName !== "OL") continue;
+    // split bullets are recreated from the originals on every pass
+    for (const n of sec.querySelectorAll(":scope > li.li-split")) n.remove();
     for (const li of sec.querySelectorAll(":scope > li")) {
       // original markup is captured once; every pass restores before scaling
       if (!("orig" in li.dataset)) li.dataset.orig = li.innerHTML;
@@ -832,6 +958,11 @@ function applyToIngredients(h2) {
       li.classList.remove("li-excluded");
       const text = (li.textContent || "").replace(/\s+/g, " ").trim();
       if (!text) continue;
+      if (
+        ![...li.childNodes].some((n) => n.nodeType === Node.ELEMENT_NODE) &&
+        applyCompound(li, text)
+      )
+        continue;
       const rule = ruleFor(prefs.rules, text);
       if (rule && rule.exclude) {
         li.classList.add("li-excluded");
@@ -840,7 +971,7 @@ function applyToIngredients(h2) {
       // rule factor composes with the batch toggle: half rule × 2 batch = full
       const factor = (rule ? rule.factor : 1) * (batchOn ? 2 : 1);
       if (!(factor > 0) || factor === 1) continue;
-      const out = scaleQuantityText(text, factor);
+      const out = scaleQuantityText(text, factor, true);
       if (out === null) continue; // "to taste" and friends: untouched
       if (![...li.childNodes].some((n) => n.nodeType === Node.ELEMENT_NODE)) {
         li.textContent = out;
@@ -850,7 +981,7 @@ function applyToIngredients(h2) {
         const head = (li.firstChild && li.firstChild.nodeType === Node.TEXT_NODE
           ? li.firstChild.textContent
           : text).trim();
-        const headOut = scaleQuantityText(head, factor);
+        const headOut = scaleQuantityText(head, factor, true);
         if (headOut !== null && headOut !== head) firstText(li).textContent = headOut + " ";
       }
     }
@@ -936,12 +1067,24 @@ function renderPrefsMenu() {
      <p class="pi-note">Excluded ingredients are removed from Ingredients lists and from the Method text.</p>`;
 }
 
+// Matches canonical names and alias spellings ("sriracha sauce" finds
+// the "Sriracha" group). `also` carries the alias the query hit.
 function suggestIngredients(q) {
   const key = q.trim().toLowerCase();
   if (!key) return [];
-  return [...ingredientVocab.values()]
-    .filter((e) => e.name.toLowerCase().includes(key))
-    .sort((a, b) => b.recipes - a.recipes || a.name.localeCompare(b.name))
+  const hits = [];
+  for (const e of ingredientVocab.values()) {
+    const nameHit = e.name.toLowerCase().includes(key);
+    let also = "";
+    if (!nameHit) {
+      for (const a of e.aliases || [])
+        if (a.toLowerCase().includes(key)) { also = a; break; }
+      if (!also) continue;
+    }
+    hits.push({ e, also });
+  }
+  return hits
+    .sort((a, b) => b.e.recipes - a.e.recipes || a.e.name.localeCompare(b.e.name))
     .slice(0, 12);
 }
 
@@ -953,11 +1096,11 @@ function renderSuggest() {
   const list = suggestIngredients(q);
   let html = list
     .map(
-      (e) =>
-        `<button type="button" class="pi-sug" data-add="${esc(e.name)}"><span>${esc(e.name)}</span><span class="pi-count">${e.recipes} recipe${e.recipes > 1 ? "s" : ""}</span></button>`,
+      ({ e, also }) =>
+        `<button type="button" class="pi-sug" data-add="${esc(e.name)}"><span>${esc(e.name)}${also ? `<span class="pi-alias">also “${esc(also)}”</span>` : ""}</span><span class="pi-count">${e.recipes} recipe${e.recipes > 1 ? "s" : ""}</span></button>`,
     )
     .join("");
-  if (q && !list.some((e) => e.name.toLowerCase() === q.toLowerCase()))
+  if (q && !list.some((x) => x.e.name.toLowerCase() === q.toLowerCase()))
     html += `<button type="button" class="pi-sug pi-add" data-add="${esc(q)}"><span>Add “${esc(q)}”</span></button>`;
   box.innerHTML = html;
   box.hidden = !html;

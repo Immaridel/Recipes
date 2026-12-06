@@ -91,13 +91,14 @@ function parseAt(s, p) {
 }
 
 // Leading quantity; falls back to the first quantity anywhere in the text
-// ("Juice of 2 limes"). Returns { start, end, values, sep } or null.
-function parseQuantity(text) {
-  const first = text.search(/\S/);
-  if (first < 0) return null;
+// ("Juice of 2 limes"). With from > 0, finds the next quantity at or after
+// that position. Returns { start, end, values, sep } or null.
+function parseQuantity(text, from = 0) {
+  const first = Math.max(from, text.search(/\S/));
+  if (first < 0 || first >= text.length) return null;
   let r = parseAt(text, first);
   if (r) return { start: first, ...r };
-  for (let i = 1; i < text.length; i++) {
+  for (let i = first + 1; i < text.length; i++) {
     if (!/[\d½-⅞]/.test(text[i]) || !/[\s(,]/.test(text[i - 1])) continue;
     r = parseAt(text, i);
     if (r) return { start: i, ...r };
@@ -107,8 +108,31 @@ function parseQuantity(text) {
 
 // Scale the quantity in text by factor. Returns the new text, or null when
 // the line has no quantity ("salt and pepper to taste" stays as-is).
-function scaleQuantityText(text, factor) {
-  const q = parseQuantity(text);
+// With all=true every quantity outside parentheses is scaled ("2 tsp of
+// salt and 1/2 tsp of black pepper", "1 Large or 2 Small apples") while
+// pack sizes like "(14.5 oz)" stay untouched.
+function scaleQuantityText(text, factor, all = false) {
+  const qs = [];
+  if (all) {
+    const parens = [];
+    for (const pm of text.matchAll(/\([^)]*\)/g)) parens.push([pm.index, pm.index + pm[0].length]);
+    let pos = 0;
+    while (qs.length < 6) {
+      const q = parseQuantity(text, pos);
+      if (!q) break;
+      if (!parens.some(([a, b]) => q.start >= a && q.start < b)) qs.push(q);
+      pos = q.end;
+    }
+    if (!qs.length) return null;
+    const f0 = toFrac(factor);
+    // extras right-to-left so the head replacement keeps its offsets
+    for (const e of qs.slice(1).reverse()) {
+      const es = e.values.map((v) => frac(v.n * f0.n, v.d * f0.d));
+      const er = e.sep ? es.map(fmtFraction).join(e.sep) : fmtFraction(es[0]);
+      text = text.slice(0, e.start) + er + text.slice(e.end);
+    }
+  }
+  const q = all ? qs[0] : parseQuantity(text);
   if (!q) return null;
   const f = toFrac(factor);
   const scaled = q.values.map((v) => frac(v.n * f.n, v.d * f.d));
@@ -151,28 +175,52 @@ function scaleQuantityText(text, factor) {
 
 /* ------------------------------------------------------- name extraction */
 
-// Strip the quantity, unit and trailing asides from an ingredient line to
-// get a canonical-ish name for the preferences vocabulary.
-function extractIngredientName(line) {
+// Where an ingredient name ends: punctuation or prep/asides.
+const NAME_CUT = /\s*(?:[,;(]|\s+(?:to\s+taste|adjust|such as|about|divided|optional|plus|for|minced|diced|chopped|shredded|crushed|finely|coarsely|freshly|thinly|roughly|or)\b)/i;
+
+// Text after quantity + unit are stripped, before name-cutting.
+function ingredientCore(line) {
   let rest = line;
   const q = parseQuantity(line);
   if (q && q.start <= 1) {
     rest = line.slice(q.end);
     const mw = /^\s*([A-Za-z]+)(?:\s+of\b)?/.exec(rest);
-    if (mw && (UNIT_SING.has(mw[1].toLowerCase()) || UNIT_PLURAL.has(mw[1].toLowerCase())))
+    if (mw && (UNIT_SING.has(mw[1].toLowerCase()) || UNIT_PLURAL.has(mw[1].toLowerCase())) && rest.slice(mw[0].length).trim())
       rest = rest.slice(mw[0].length);
   }
-  rest = rest.replace(/^[\s,;(.]+/, "");
-  let name = rest.split(/\s*(?:[,;(]|\s+(?:to\s+taste|adjust|such as|about|divided|optional|plus|for|minced|diced|chopped|shredded|crushed|finely|coarsely|freshly|thinly|roughly|or)\b)/i)[0];
+  return rest.replace(/^[\s,;(.]+/, "");
+}
+
+const wordCount = (s) => (s.match(/\S+/g) || []).length;
+
+// Strip the quantity, unit and trailing asides from an ingredient line to
+// get a canonical-ish name for the preferences vocabulary.
+// cap limits vocabulary names; rule matching uses matchNameOf instead.
+function extractIngredientName(line, cap = 4) {
+  let name = ingredientCore(line).split(NAME_CUT)[0];
   name = name.replace(/\s+/g, " ").trim().replace(/[-–/]+$/, "").trim();
-  const words = name.split(" ");
-  if (words.length > 4) name = words.slice(0, 4).join(" ");
+  if (cap) {
+    const words = name.split(" ");
+    if (words.length > cap) name = words.slice(0, cap).join(" ");
+  }
   if (!name || /^\d/.test(name) || new RegExp(`^[${VULGAR_CHARS}\s]*$`).test(name)) return null;
   return name;
 }
 
+// Shared "½ teaspoon each salt and pepper" prefix: the unit between the
+// quantity and the part names. Returns null when no shared prefix exists.
+function eachPrefix(text) {
+  const q = parseQuantity(text);
+  if (!q || q.start > 1) return null;
+  const m = /^\s*([A-Za-z]+(?:\s+[A-Za-z]+)*?)\s+each\b(?=[\s:,-]*\p{L})/iu.exec(text.slice(q.end));
+  if (!m) return null;
+  return { quantity: q.sep ? q.values.map(fmtFraction).join(q.sep) : fmtFraction(q.values[0]), unit: m[1] };
+}
+
 // Collect ingredient names from one recipe's markdown into vocab
-// (Map lowerName -> { name, recipes }). Counts unique names per file.
+// (Map key -> { name, recipes, aliases }). Compound bullets ("salt and
+// pepper") index their parts separately; alias-group members index under
+// the canonical name and are kept in `aliases` for search.
 function indexIngredientNames(md, vocab) {
   let inIngredients = false;
   const seen = new Set();
@@ -187,47 +235,229 @@ function indexIngredientNames(md, vocab) {
     if (!b) continue;
     const name = extractIngredientName(b[1]);
     if (!name) continue;
-    const key = name.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    let e = vocab.get(key);
-    if (!e) vocab.set(key, (e = { name, recipes: 0 }));
-    e.recipes++;
+    const names = [];
+    const c = compoundPartsRaw(name);
+    if (c) for (const p of c.parts) {
+      const pn = extractIngredientName(p);
+      if (pn && !LEAD_STATE.has(normName(pn))) names.push(pn);
+    }
+    if (!names.length) names.push(name);
+    for (const nm of names) {
+      const canon = canonicalName(nm);
+      const key = (canon || nm).toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      let e = vocab.get(key);
+      if (!e) vocab.set(key, (e = { name: canon || nm, recipes: 0, aliases: new Set() }));
+      e.recipes++;
+      if (canon && normName(nm) !== canon) e.aliases.add(nm);
+    }
   }
 }
 
-/* -------------------------------------------------------------- rules */
+/* ----------------------------------------------------------- alias groups */
+
+// Spellings the household treats as the same product, so one rule covers
+// every variant. The first member is the canonical name shown in
+// autocomplete. Deliberately SEPARATE products, never grouped: kosher /
+// seasoned / garlic salt, garlic powder vs garlic, onion powder vs onion,
+// green onions, cake/bread/self-rising flour vs all-purpose, buttermilk /
+// condensed / evaporated / dry / skim / soy milk, light vs dark brown
+// sugar stays grouped but cayenne / red-pepper flakes / bell pepper are
+// not black pepper, peanut butter is not butter, smoked paprika is not
+// paprika.
+const ALIAS_GROUPS = [
+  ["salt", "table salt"],
+  ["black pepper", "pepper", "ground pepper", "ground black pepper",
+    "freshly ground black pepper", "freshly ground pepper", "cracked pepper",
+    "fresh cracked pepper"],
+  ["sriracha", "sriracha sauce"],
+  ["soy sauce", "low sodium soy sauce", "reduced sodium soy sauce"],
+  ["sugar", "white sugar", "granulated sugar"],
+  ["powdered sugar", "confectioners sugar", "confectioner sugar"],
+  ["brown sugar", "packed brown sugar", "light brown sugar",
+    "packed light brown sugar", "dark brown sugar"],
+  ["all purpose flour", "flour", "white flour"],
+  ["milk", "whole milk"],
+  ["olive oil", "extra virgin olive oil"],
+  ["butter", "unsalted butter"],
+  ["parmesan cheese", "parmesan"],
+  ["cheddar cheese", "cheddar", "sharp cheddar"],
+  ["cream cheese", "creme cheese"],
+  ["mayo", "mayonnaise"],
+  ["cinnamon", "ground cinnamon"],
+  ["paprika", "ground paprika"],
+  ["garlic", "garlic clove", "cloves of garlic", "fresh garlic"],
+  ["onion", "yellow onion", "sweet onion", "white onion"],
+  ["bell pepper", "green bell pepper", "green pepper", "red bell pepper",
+    "sweet pepper"],
+  ["chicken broth", "low sodium chicken broth", "reduced sodium chicken broth",
+    "chicken stock"],
+  ["beef broth", "beef stock"],
+  ["water", "boiling water", "warm water", "cold water", "ice water",
+    "ice cold water"],
+];
+
+// State/size words that decorate a name without changing the ingredient
+// ("packed brown sugar", "2 medium onions", "butter softened").
+const LEAD_STATE = new Set([
+  "packed", "lightly", "softened", "grated", "shredded", "chopped", "diced",
+  "sliced", "minced", "rinsed", "drained", "thawed", "peeled", "large",
+  "medium", "small", "med", "lg", "sm", "whole", "fresh", "each",
+]);
+const TAIL_STATE = new Set([
+  "melted", "softened", "divided", "drained", "rinsed", "thawed", "chopped",
+  "diced", "sliced", "minced", "grated", "shredded", "peeled", "packed",
+]);
+
+function normName(s) {
+  return s.toLowerCase().replace(/[^a-z0-9\s]/gu, " ").replace(/\s+/g, " ").trim();
+}
+
+function stripStates(n) {
+  let w = n.replace(/^(?:of|each)\s+/g, "").split(" ");
+  while (w.length > 1 && LEAD_STATE.has(w[0])) w = w.slice(1);
+  while (w.length > 1 && TAIL_STATE.has(w[w.length - 1])) w = w.slice(0, -1);
+  return w.join(" ");
+}
+
+const N_ALIAS = ALIAS_GROUPS.map((g) => g.map(normName));
+
+/* ---------------------------------------------------------------- rules */
 
 function reEscape(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 
 // "Sriracha" also matches "Srirachas"; "large eggs" also matches
 // "1 large egg". A trailing s on the name is made optional instead.
+// Spaces match the sloppy spacing of the scanned cards ("all purpose"
+// for "all-purpose", "confectioners' sugar" for "confectioners sugar").
 function namePattern(n) {
-  const e = reEscape(n);
+  const e = reEscape(n).replace(/ /g, "[\\s'-]*");
   return /s$/i.test(n) ? `${e.slice(0, -1)}s?` : `${e}(?:es|s)?`;
 }
 
-// A rule named "Sriracha" matches "2 teaspoons Sriracha sauce", tolerating
-// simple plural forms on either side.
+function wordEq(a, b) { return new RegExp(`^${namePattern(b)}$`, "iu").test(a); }
+
+// The alias group a name belongs to (normalized members), or just the
+// normalized name itself. Quantity/unit prefixes are tolerated, so
+// "1/2 tsp of black pepper" groups as "black pepper".
+function groupOf(name) {
+  const bare = extractIngredientName(name) ?? name;
+  const n = stripStates(normName(bare));
+  for (const g of N_ALIAS) if (g.some((m) => wordEq(n, m))) return g;
+  return [n];
+}
+
+const sameGroup = (a, b) => a.some((x) => b.some((y) => wordEq(x, y)));
+
+// Canonical display name when a name belongs to an alias group ("" when
+// it stands alone); used to merge autocomplete vocabulary.
+function canonicalName(name) {
+  const g = groupOf(name);
+  return g.length > 1 ? g[0] : "";
+}
+
+/* ------------------------------------------------------- compound lines */
+
+// One bullet naming several ingredients: "salt and pepper", "salt/pepper",
+// "Salt, pepper and garlic to taste", "2 tsp of salt and 1/2 tsp of black
+// pepper". Comma splits only happen when the line also uses and/&/slash,
+// so plain prep tails ("1 cup sugar, packed") never split.
+// Returns { parts, seps } with raw substrings, or null.
+function compoundPartsRaw(name) {
+  if (!/(?:\s+and\s+|\s*&\s*|(?<=\p{L})\/(?=\p{L}))/iu.test(name)) return null;
+  const re = /(?:\s+and\s+|\s*&\s*|(?<=\p{L})\s*[/,]\s*(?=\p{L}))/giu;
+  const parts = [];
+  const seps = [];
+  let prev = 0;
+  let m;
+  while ((m = re.exec(name))) {
+    parts.push(name.slice(prev, m.index).trim());
+    seps.push(m[0].trim());
+    prev = m.index + m[0].length;
+  }
+  parts.push(name.slice(prev).trim());
+  if (parts.length < 2 || parts.length > 4) return null;
+  if (parts.some((p) => !/[\p{L}]/u.test(p) || p.split(/\s+/).length > 5)) return null;
+  return { parts, seps };
+}
+
+// Name for rule matching. Like extractIngredientName but keeps more words
+// and splices a trailing list piece back in: "Salt, pepper and garlic to
+// taste" → "Salt, pepper and garlic", whose compound parts each get rules.
+function matchNameOf(line) {
+  const core = ingredientCore(line);
+  const pieces = core.split(NAME_CUT);
+  const clean = (s) => s.replace(/\s+/g, " ").trim().replace(/[-–/]+$/, "").trim();
+  let name = clean(pieces[0]);
+  if (name && pieces[1] && /\band\b|&|(?<=\p{L})\/(?=\p{L})/iu.test(pieces[1])) {
+    const tail = clean(pieces[1]);
+    if (tail && wordCount(tail) <= 6) name = `${name}, ${tail}`;
+  }
+  if (!name || /^\d/.test(name) || new RegExp(`^[${VULGAR_CHARS}\s]*$`).test(name)) return null;
+  return name;
+}
+
+// Group(s) a line's ingredient name belongs to: the whole name plus, for
+// compound lines, each part ("kosher salt and black pepper" →
+// [["kosher salt"], [black-pepper group]]).
+function lineGroups(text) {
+  const name = matchNameOf(text);
+  if (!name) return [];
+  const gs = [groupOf(name)];
+  const c = compoundPartsRaw(name);
+  if (c) for (const p of c.parts) gs.push(groupOf(p));
+  return gs;
+}
+
+// A rule applies when the line's ingredient (or any part of a compound
+// line) belongs to the rule's alias group. Matching is head-noun based,
+// not substring: a "salt" rule does NOT match "kosher salt" or "garlic
+// salt", and a "bell pepper" rule does not match "black pepper".
 function ruleFor(rules, text) {
+  const gs = lineGroups(text);
   for (const r of rules) {
-    const re = new RegExp(`(?<![\\p{L}\\p{N}])${namePattern(r.name)}(?![\\p{L}])`, "iu");
-    if (re.test(text)) return r;
+    const rg = groupOf(r.name);
+    if (gs.some((g) => sameGroup(g, rg))) return r;
   }
   return null;
 }
 
 /* -------------------------------------------------- method scrubbing */
 
-const wordCount = (s) => (s.match(/[\p{L}\p{N}]+/gu) || []).length;
+// Words that turn a short member into a DIFFERENT product; when one of
+// these directly precedes a match, the mention stays ("kosher salt"
+// survives a "salt" rule, "garlic powder" survives a "garlic" rule).
+const COMPOUND_QUALS = new Set([
+  "kosher", "sea", "garlic", "seasoned", "seasoning", "celery", "pickling",
+  "onion", "smoked", "toasted", "green", "red", "cayenne", "bell", "chicken",
+  "beef", "vegetable", "peanut", "sweetened", "evaporated", "skim",
+  "buttermilk", "low", "reduced", "all", "cake", "bread", "self", "instant",
+  "quick", "old", "confectioners", "confectioner", "powdered", "granulated",
+  "brown", "cream", "lawry's", "lawrys",
+]);
 
-// Remove mentions of excluded ingredients from one Method sentence.
+// Remove mentions of excluded ingredients from one Method sentence. Each
+// excluded name scrubs its whole alias group, longest members first; bare
+// single-word members are guarded so qualifiers keep the product intact.
 function scrubSentence(sent, names) {
   let t = sent;
   for (const n of names) {
-    const N = namePattern(n);
-    t = t.replace(new RegExp(`\\s*(?:,|&|\\band\\b|\\bor\\b)\\s+(?:the\\s+|some\\s+|a\\s+|an\\s+)?${N}\\b`, "giu"), "");
-    t = t.replace(new RegExp(`\\b(?:the\\s+|some\\s+|a\\s+|an\\s+)?${N}\\b[\\s,]*(?:(?:and|or)\\s+|&\\s*)?`, "giu"), "");
+    const raw = normName(extractIngredientName(n) ?? n);
+    const members = [...new Set([...groupOf(n), raw])].sort((a, b) => wordCount(b) - wordCount(a));
+    for (const m of members) {
+      const N = namePattern(m);
+      const guarded = wordCount(m) === 1;
+      const del = (mm, off, str) => {
+        if (guarded) {
+          const b = /(?:^|[^\p{L}'])([\p{L}']+)\s*$/iu.exec(str.slice(0, off));
+          if (b && COMPOUND_QUALS.has(b[1].toLowerCase())) return mm;
+        }
+        return "";
+      };
+      t = t.replace(new RegExp(`\\s*(?:,|&|\\band\\b|\\bor\\b)\\s+(?:the\\s+|some\\s+|a\\s+|an\\s+)?${N}\\b`, "giu"), del);
+      t = t.replace(new RegExp(`\\b(?:the\\s+|some\\s+|a\\s+|an\\s+)?${N}\\b[\\s,]*(?:(?:and|or)\\s+|&\\s*)?`, "giu"), del);
+    }
   }
   return t
     .replace(/\s+(?:and|or)(?=\s+(?:and|or)\b)/gi, "")
@@ -259,4 +489,7 @@ export {
   indexIngredientNames,
   ruleFor,
   scrubMethodText,
+  compoundPartsRaw,
+  eachPrefix,
+  canonicalName,
 };
