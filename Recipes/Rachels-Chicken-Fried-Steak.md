@@ -1,4 +1,4 @@
-# Rachel's Chicken Fried Streak
+# Rachel's Chicken Fried Steak
 Source: https://www.allrecipes.com/recipe/150306/the-best-chicken-fried-steak/
 
 Prep time: 20 mins | Cook time: 20 mins
