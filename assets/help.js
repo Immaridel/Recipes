@@ -167,7 +167,7 @@ async function showPage(path) {
     const title = entry ? entry.title : (md.match(/^#\s+(.+)$/m)?.[1] ?? path);
     document.title = `${title} — Cameron Family Recipes`;
     if (entry) content.querySelector("article")?.append(favMark(path));
-    batchOn = false; // batch toggles never carry across pages
+    batchFactor = 1; // batch scaling never carries across pages
     applyIngredientTransforms();
   } catch {
     content.innerHTML =
@@ -774,7 +774,7 @@ function wireMenu() {
 
 /* ------------------------------------------- ingredient rules & batch scaling */
 
-let batchOn = false;
+let batchFactor = 1; // page batch multiplier; 1 = off
 
 const prefsBtn = $("#prefs-btn");
 const prefsMenu = $("#prefs-menu");
@@ -804,23 +804,42 @@ function applyIngredientTransforms() {
   }
 }
 
-function ensureBatchButton(h2) {
-  let btn = h2.nextElementSibling;
-  if (!btn || !btn.classList.contains("batch-btn")) {
-    btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "batch-btn";
-    btn.addEventListener("click", () => {
-      batchOn = !batchOn;
+function ensureBatchControl(h2) {
+  let grp = h2.nextElementSibling;
+  if (!grp || !grp.classList.contains("batch-group")) {
+    grp = document.createElement("div");
+    grp.className = "batch-group";
+    grp.innerHTML =
+      `<span class="batch-label">Batch Size:</span>` +
+      `<button type="button" class="batch-btn" data-f="2" aria-pressed="false">2x</button>` +
+      `<button type="button" class="batch-btn" data-f="3" aria-pressed="false">3x</button>` +
+      `<label class="batch-custom-wrap">custom` +
+      `<input class="batch-custom" type="number" min="0.25" max="100" step="0.25" placeholder="1" aria-label="Custom batch size"></label>`;
+    for (const b of grp.querySelectorAll(".batch-btn")) {
+      b.title = `Multiply every measurement on this page by ${b.dataset.f}`;
+      b.addEventListener("click", () => {
+        const f = Number(b.dataset.f);
+        batchFactor = batchFactor === f ? 1 : f; // re-click turns it off
+        applyIngredientTransforms();
+      });
+    }
+    const inp = grp.querySelector(".batch-custom");
+    inp.title = "Multiply every measurement by your own factor (Enter to apply)";
+    const commit = () => {
+      const v = parseFloat(inp.value);
+      batchFactor = Number.isFinite(v) && v > 0 && v <= 100 ? v : 1;
       applyIngredientTransforms();
-    });
-    h2.after(btn);
+    };
+    inp.addEventListener("change", commit);
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") commit(); });
+    h2.after(grp);
   }
-  btn.textContent = batchOn ? "Single Batch" : "Double Batch";
-  btn.title = batchOn
-    ? "Back to the amounts written in the recipe"
-    : "Double every measurement on this page";
-  btn.setAttribute("aria-pressed", String(batchOn));
+  const customActive = batchFactor !== 1 && batchFactor !== 2 && batchFactor !== 3;
+  for (const b of grp.querySelectorAll(".batch-btn"))
+    b.setAttribute("aria-pressed", String(batchFactor === Number(b.dataset.f)));
+  const inp = grp.querySelector(".batch-custom");
+  if (document.activeElement !== inp) inp.value = customActive ? String(batchFactor) : "";
+  grp.classList.toggle("batch-on", batchFactor !== 1);
 }
 
 const wordCount = (s) => (s.match(/\S+/g) || []).length;
@@ -863,7 +882,7 @@ function applyCompound(li, text) {
   // part (or the shared "each" prefix) actually carries a quantity
   const eff = info.map((i) => {
     if (!shared && !parseQuantity(i.text)) return 1;
-    return (i.rule && !i.rule.exclude ? i.rule.factor : 1) * (batchOn ? 2 : 1);
+    return (i.rule && !i.rule.exclude ? i.rule.factor : 1) * batchFactor;
   });
   const ownQty = info.map((i) => {
     const q = parseQuantity(i.text);
@@ -946,7 +965,7 @@ function applyCompound(li, text) {
 }
 
 function applyToIngredients(h2) {
-  ensureBatchButton(h2);
+  ensureBatchControl(h2);
   for (const sec of sectionSiblings(h2)) {
     if (sec.tagName !== "UL" && sec.tagName !== "OL") continue;
     // split bullets are recreated from the originals on every pass
@@ -968,8 +987,8 @@ function applyToIngredients(h2) {
         li.classList.add("li-excluded");
         continue;
       }
-      // rule factor composes with the batch toggle: half rule × 2 batch = full
-      const factor = (rule ? rule.factor : 1) * (batchOn ? 2 : 1);
+      // rule factor composes with the batch multiplier: half rule × 2 batch = full
+      const factor = (rule ? rule.factor : 1) * batchFactor;
       if (!(factor > 0) || factor === 1) continue;
       const out = scaleQuantityText(text, factor, true);
       if (out === null) continue; // "to taste" and friends: untouched
