@@ -949,6 +949,7 @@ function wireSitePrefs() {
   const open = (on) => {
     prefsMenu.hidden = !on;
     prefsBtn.setAttribute("aria-expanded", String(on));
+    document.body.classList.toggle("prefs-open", on); // topbar must paint above #sl-dock
     if (on) {
       syncConsentNote();
       closeFavMenu(); // topbar dropdowns are mutually exclusive

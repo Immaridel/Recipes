@@ -270,6 +270,7 @@ function effectiveCollapsed() {
 function setCollapsed(on, initial = false) {
   if (!dock) return;
   dock.dataset.collapsed = String(on);
+  dock.classList.toggle("sl-collapsed", on); // CSS keys off this class, not the dataset
   dock.querySelector(".sl-dock-arrow")?.setAttribute("aria-expanded", String(!on));
   if (!initial) {
     try { localStorage.setItem(DOCK_KEY, on ? "collapsed" : "open"); } catch { /* private mode */ }

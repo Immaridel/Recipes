@@ -240,6 +240,10 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
+/* the prefs dropdown lives inside the topbar's stacking context, so lift the
+   whole bar above the shopping dock (38) while it is open */
+body.prefs-open .topbar { z-index: 56; }
+
 .brand {
   display: flex;
   align-items: center;
@@ -986,6 +990,10 @@ main { min-width: 0; }
 }
 .sl-card .sl-card-h::after { content: none; }
 .sl-card ul { margin: 0.2rem 0 0; }
+
+/* cards keep the batch controls only — the full ingredient list belongs to
+   the recipe page (cardLines() still reads the hidden <ul>) */
+.sl-card .sl-card-h, .sl-card ul { display: none; }
 
 /* merged list underneath */
 .sl-merged { margin-top: 1.7rem; }

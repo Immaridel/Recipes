@@ -2,9 +2,10 @@
 
 Working document. Restart procedure: read `AGENTS.md`, then this file, then run
 the checks in **Verify** before touching anything. Tick boxes as work lands;
-never un-tick. **Last update: done — parser regressions fixed, `tmp/test-shopping.mjs`
-and the `tmp/test-ingredients.mjs` sweep pass, `moveFirst` removed, browser
-smoke passed, committed on `shopping-list` (not pushed).**
+never un-tick. **Last update: done — Shopping List feature committed on
+`shopping-list` (not pushed); 4 reported UI bugs then fixed (dock collapse,
+hidden card ingredient lists, paren-size names, Site Preferences stacking),
+browser smoke green, committed.**
 
 ## Request (verbatim scope)
 
@@ -140,6 +141,31 @@ sweep passes (group rules 24/24, exit 0). Fixes landed on top of the rewrite:
 The `1 (6 oz) can tomato paste` → `"paste"` head-noun cut stays accepted:
 amounts are right and the row name is usable.
 
+### Post-commit UI fixes (4 reported bugs)
+
+All four verified in the browser (http.server 8137 + headless Chromium,
+zero console errors):
+
+- **Dock did not collapse**: the collapse CSS keys off `.sl-dock.sl-collapsed`
+  but `setCollapsed` only wrote `dataset.collapsed`. Added
+  `dock.classList.toggle("sl-collapsed", on)` in `shopping-view.js`; the
+  dataset write stays (`wireDock` reads it).
+- **Cards showed the full ingredient list**: hidden via
+  `.sl-card .sl-card-h, .sl-card ul { display: none; }` — the `<ul>` stays in
+  the DOM (`cardLines()` reads it, transforms need it); title, batch control
+  and Remove stay visible.
+- **`") black beans"`-style names**: `shoppingName`'s paren regex now eats any
+  leading parenthesised modifier (`^[([{][^)\]]*[)\]]`), not just digit+unit,
+  and the post-quantity strip class keeps `(` so `(15 oz)` is consumed whole:
+  `1 can (15 ounces) black beans` → `black beans` 15 oz; `1 cup (large)
+  onions` → `onions`; `3 tablespoons (heaped) salt` → `salt`.
+- **Site Preferences opened under the dock**: the prefs menu is a topbar child
+  and `.topbar` (z-index 30) traps it below the dock (38). `wireSitePrefs`'s
+  `open(on)` now toggles `body.prefs-open`; `body.prefs-open .topbar {
+  z-index: 56; }` lifts the whole bar (same value as `search-open`). All close
+  paths (outside click, Escape, hashchange, mutual exclusion) funnel through
+  `open()`, so the class stays in sync.
+
 ## Action list
 
 ### Stage 0 — docs
@@ -218,7 +244,7 @@ amounts are right and the row name is usable.
       `tmp/test-ingredients.mjs` (pre-existing) must still pass — it sweeps every
       recipe's ingredient lines, so run it after any `ingredients.js` change:
       `cp assets/ingredients.js tmp/ingredients.mjs && node tmp/test-ingredients.mjs`.
-- [ ] Browser smoke. No MCP browser is configured (`o2ctl mcp list` → none), but
+- [x] Browser smoke. No MCP browser is configured (`o2ctl mcp list` → none), but
       Chrome is at `C:\Program Files\Google\Chrome\Application\chrome.exe` and
       Node is v26 (global `WebSocket`), so a raw CDP harness works:
       1. `python -m http.server 8137 --bind 127.0.0.1` (repo root; `file://`
@@ -244,7 +270,7 @@ amounts are right and the row name is usable.
       palette switching (10 palettes), cookie banner accept/decline/clear.
 
 ### Stage 6 — commit
-- [ ] Commit on `shopping-list` with `commit` namespace (never `git add`/`git add -A`
+- [x] Commit on `shopping-list` with `commit` namespace (never `git add`/`git add -A`
       — other agents share the worktree). Do **not** push; do **not** run
       `scripts/deploy.ps1` (it already copies `assets/` recursively, so the new
       files ship unchanged). Delete every scratch `tmp/*.mjs` (dbg/probe

@@ -591,7 +591,7 @@ function shoppingName(line) {
   let s = (q && q.start <= 1 ? line.slice(q.end) : String(line)).replace(/^[\s,;.\-–]+/, "").replace(/\s+/g, " ").trim();
   for (let i = 0; i < 4; i++) {
     let m =
-      /^[([{]\s*\d+(?:[.,]\d+)?\s*[-–]?\s*[A-Za-z.]+\s*[)\]]\s*(?:each\b)?\s*/i.exec(s) || // "(16 oz)" "(15-ounce)"
+      /^[([{][^)\]]*[)\]]\s*(?:each\b)?\s*/i.exec(s) || // "(16 oz)" "(15-ounce)" "(large)"
       /^[A-Za-z]+\(\s*s\s*\)\s*/i.exec(s) || // "cup(s)"
       /^\d+(?:[.,]\d+)?\s*[-–]?\s*[A-Za-z.]+\s*/i.exec(s); // "8oz" "15-ounce"
     if (!m) {
@@ -599,7 +599,8 @@ function shoppingName(line) {
       if (w && isUnitWord(w[1])) m = w; // "cans" "oz." "dozen" "cups"
     }
     if (!m || !m[0].length) break;
-    const rest = s.slice(m[0].length).replace(/^[\s,;(.\-–]+/, "").trim();
+    // keep "(" — the paren-size regex needs it to consume "(15 oz)" whole next pass
+    const rest = s.slice(m[0].length).replace(/^[\s,;.\-–]+/, "").trim();
     if (!rest) break; // the word was the ingredient itself ("3 eggs")
     s = rest;
   }
