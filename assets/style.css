@@ -13,6 +13,12 @@
   --radius: 10px;
 }
 
+/* Text on accent-filled buttons, and the red used for removals/errors. */
+:root {
+  --on-accent: #ffffff;
+  --error: #b3261e;
+}
+
 /* Light palettes ---------------------------------------------------------- */
 
 /* Linen — the original warm cream page (default when JS is off). */
@@ -213,6 +219,11 @@ body {
 }
 .skip-link:focus { left: 0.5rem; top: 0.5rem; }
 
+
+/* The darker palettes need a lighter red to stay legible. */
+[data-palette="slate"], [data-palette="ember"], [data-palette="midnight"],
+[data-palette="forest"], [data-palette="mono"] { --error: #f28b82; }
+
 /* ----------------------------------------------------------------- top bar */
 
 .topbar {
@@ -262,6 +273,30 @@ body {
 }
 .icon-btn:hover { background: var(--hover); border-color: var(--border); transform: translateY(-1px); }
 .icon-btn:active { transform: translateY(0); }
+
+/* Shopping List is a plainly labeled topbar button, not a bare icon. */
+.icon-btn.sl-nav {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.6rem;
+  color: var(--fg);
+  text-decoration: none;
+}
+.sl-nav-label { font-size: 0.82rem; font-weight: 650; }
+.sl-count {
+  min-width: 1.15rem;
+  padding: 0.02rem 0.32rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+}
+.icon-btn.sl-nav[aria-current="page"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 
 #menu-btn { display: none; }
 #help-btn { color: var(--fg); text-decoration: none; }
@@ -512,6 +547,87 @@ body {
 }
 .fav-mark:hover { background: var(--hover); transform: translateY(-1px); }
 .fav-mark.on { color: var(--accent); }
+
+
+/* --------------------------------------------------------- site preferences */
+
+/* One topbar button (the sliders icon) for Theme, Theme Colors and
+   Ingredient Preferences; each section expands in place. */
+.site-prefs .sp-sec + .sp-sec { border-top: 1px solid var(--border); margin-top: 0.3rem; }
+.sp-acc {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.5rem 0.55rem;
+  border: 0;
+  border-radius: calc(var(--radius) - 3px);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+.sp-acc:hover { background: var(--hover); }
+.sp-acc svg { flex: none; color: var(--accent); }
+.sp-acc .chev { margin-left: auto; color: var(--muted); transition: transform 0.2s ease; }
+.sp-acc[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.sp-name { flex: 1; }
+.sp-cur { font-size: 0.76rem; font-weight: 500; color: var(--muted); }
+.sp-body { padding: 0.1rem 0 0.45rem; }
+.sp-body .pm-title { padding-left: 0.2rem; }
+.theme-opts { display: flex; gap: 0.4rem; padding: 0 0.2rem; }
+.theme-opt {
+  flex: 1;
+  padding: 0.42rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.84rem;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.theme-opt:hover { background: var(--hover); }
+.theme-opt.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+
+/* The palette picker used to be its own floating dropdown; inside the
+   accordion it is simply another block. */
+.site-prefs #palette-menu.palette-menu {
+  position: static;
+  width: auto;
+  max-width: none;
+  padding: 0 0.1rem;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  animation: none;
+}
+
+/* ------------------------------------------------- shopping list page button */
+
+/* Sits left of the favorite star on a recipe page. */
+.list-mark {
+  position: absolute;
+  top: 1.15rem;
+  right: 3.7rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+.list-mark:hover { background: var(--hover); transform: translateY(-1px); }
+.list-mark.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 650; }
 
 /* ------------------------------------------------------------------ search */
 
@@ -831,6 +947,179 @@ main { min-width: 0; }
 .prose th { background: var(--surface-2); }
 .prose tr:hover td { background: var(--hover); }
 
+
+/* ----------------------------------------------------------- shopping list */
+
+.sl-page .sl-lede { color: var(--muted); }
+.sl-empty {
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.15rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+/* entries on top, each with its own Batch Size control and Remove */
+.sl-recipes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 0.7rem; margin: 1.5rem 0 0.7rem; }
+.sl-recipes h2 { margin: 0; font-size: 1.1rem; }
+.sl-recipes .sl-note { margin: 0; }
+.sl-cards { display: grid; gap: 0.9rem; }
+.sl-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.85rem 1.1rem 1rem;
+}
+.sl-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.7rem; }
+.sl-card-title { flex: 1 1 auto; margin: 0; font-size: 1.12rem; }
+.sl-card-title a { color: var(--fg); text-decoration: none; }
+.sl-card-title a:hover { color: var(--accent); }
+.sl-card-tools { display: flex; align-items: center; gap: 0.5rem; flex: none; }
+.sl-card-batch { font-size: 0.75rem; color: var(--muted); }
+.sl-card .sl-card-h {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.sl-card .sl-card-h::after { content: none; }
+.sl-card ul { margin: 0.2rem 0 0; }
+
+/* merged list underneath */
+.sl-merged { margin-top: 1.7rem; }
+.sl-merged-head h2 { margin: 0 0 0.2rem; font-size: 1.15rem; }
+.sl-rows { list-style: none; margin: 0.7rem 0 0; padding: 0; display: grid; gap: 0.2rem; }
+.sl-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.7rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.sl-row:nth-child(even) { background: var(--surface-2); }
+.sl-row-name { flex: 1 1 11rem; font-weight: 650; }
+.sl-row-need { font-variant-numeric: tabular-nums; }
+.sl-row-mixed { font-size: 0.8rem; color: var(--muted); }
+.sl-row-buy { font-size: 0.82rem; font-weight: 650; color: var(--accent); }
+.sl-row-left { font-style: italic; font-weight: 400; color: var(--muted); }
+.sl-row-src { flex: 1 1 100%; font-size: 0.74rem; color: var(--muted); }
+
+/* ---------------------------------------------------------------- shopping dock */
+
+/* Fixed nav box on the right edge: the exports live here, and it collapses
+   to a tab so it never sits on top of the list. */
+#sl-dock { position: fixed; z-index: 38; top: calc(var(--header-h) + 0.6rem); right: 0.75rem; }
+.sl-dock {
+  width: min(17.5rem, calc(100vw - 1.6rem));
+  max-height: calc(100dvh - var(--header-h) - 1.6rem);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  transition: transform 0.28s ease;
+}
+.sl-dock.sl-collapsed { transform: translateX(calc(100% + 0.75rem)); }
+.sl-dock-body { padding: 0.55rem 0.6rem 0.7rem; overflow-y: auto; }
+.sl-dock-title { margin: 0.15rem 0.15rem 0.4rem; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.sl-dock-sec { padding: 0.3rem 0; border-top: 1px solid var(--border); }
+.sl-dock-sec:first-of-type { border-top: 0; }
+.sl-acc {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.4rem 0.3rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+.sl-acc:hover { background: var(--hover); }
+.sl-acc .chev { margin-left: auto; color: var(--muted); transition: transform 0.2s ease; }
+.sl-acc[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.sl-acc-body { margin-top: 0.35rem; padding: 0 0.15rem; font-size: 0.84rem; }
+.sl-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.35rem 0; }
+.sl-btn {
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.8rem;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.sl-btn:hover { background: var(--hover); }
+.sl-btn:disabled { opacity: 0.55; cursor: progress; }
+.sl-danger { color: var(--error); }
+.sl-danger:hover { border-color: var(--error); }
+.sl-store-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.35rem 0; }
+.sl-store-pick select {
+  flex: 1;
+  padding: 0.35rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.8rem;
+}
+.sl-dock-msg { min-height: 1.1em; margin: 0.4rem 0.15rem 0; font-size: 0.76rem; color: var(--muted); }
+.sl-dock-msg.sl-msg-err { color: var(--error); }
+
+/* Collapsed: the panel slides off the edge and only the tab shows, pulsing
+   in the palette's own accent so it reads as "there is more here". */
+.sl-dock-arrow {
+  position: absolute;
+  top: 0.6rem;
+  left: -2.15rem;
+  width: 2.15rem;
+  height: 2.45rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-right: 0;
+  border-radius: 10px 0 0 10px;
+  background: var(--surface);
+  color: var(--accent);
+  cursor: pointer;
+}
+.sl-dock-arrow:hover { background: var(--hover); }
+.sl-dock.sl-collapsed .sl-dock-arrow { animation: dock-pulse 2.8s ease-in-out infinite; }
+.sl-dock:not(.sl-collapsed) .sl-dock-arrow svg { transform: rotate(180deg); }
+.sl-dock-arrow svg { transition: transform 0.25s ease; }
+@keyframes dock-pulse {
+  0%, 100% { color: var(--accent); box-shadow: 0 0 0 0 var(--accent-soft); }
+  50% { color: var(--accent-2); box-shadow: 0 0 0 6px var(--accent-soft); }
+}
+
+/* The dock is an overlay, so it gets its own gutter on the shopping page
+   instead of shifting the text column on every other page. Below 920px the
+   dock is collapsed to its tab, so the gutter goes away again. */
+body:has(#sl-dock) .prose { padding-right: min(18.5rem, 30vw); }
+@media (max-width: 1180px) {
+  #sl-dock { right: 0.5rem; }
+  .sl-dock { width: min(15rem, calc(100vw - 1.2rem)); }
+  body:has(#sl-dock) .prose { padding-right: min(16rem, 26vw); }
+}
+@media (max-width: 920px) {
+  body:has(#sl-dock) .prose { padding-right: 1.1rem; }
+}
+
 /* -------------------------------------------------------------- responsive */
 
 @media (max-width: 920px) {
@@ -844,7 +1133,17 @@ main { min-width: 0; }
      synced to the real topbar height from JS. */
   .topbar { flex-wrap: wrap; height: auto; padding: 0.5rem 1rem 0.55rem; row-gap: 0.45rem; }
   .search { order: 4; flex: 1 1 100%; max-width: none; }
-  #help-btn, #theme-btn, #palette-wrap, #prefs-wrap { order: 3; }
+  #help-btn, #prefs-wrap, #sl-btn { order: 3; }
+  /* on a phone the topbar carries the cart icon + count only */
+  .sl-nav-label { display: none; }
+  .icon-btn.sl-nav { width: 2.3rem; padding: 0; justify-content: center; }
+
+  /* the dock is collapsed by default at this width (see shopping-view.js),
+     so it must not crowd the page when opened */
+  #sl-dock { top: calc(var(--header-h) + 0.4rem); right: 0; }
+  .sl-dock { width: min(15rem, calc(100vw - 2.4rem)); }
+  .sl-dock-arrow { left: -2rem; width: 2rem; }
+  .sl-dock.sl-collapsed { transform: translateX(100%); }
 
   /* The star sits left of the search bar, so an 18.5rem right-anchored
      dropdown would hang off the left edge; pin it to the viewport instead. */
@@ -902,6 +1201,9 @@ main { min-width: 0; }
 @media (max-width: 560px) {
   .brand { font-size: 0.95rem; }
   .brand span { display: none; }
+  /* the cart button keeps its meaning without the words: aria-pressed + title */
+  .list-mark { right: 3.5rem; padding: 0.32rem 0.45rem; }
+  .list-mark > span { display: none; }
   .prose { padding: 1.25rem 1.1rem 3rem; }
   #search-input { padding: 0.6rem 0.8rem; }
   .cookie-banner { flex-direction: column; align-items: stretch; gap: 0.6rem; }
@@ -1007,7 +1309,8 @@ main { min-width: 0; }
 }
 
 @media print {
-  .topbar, #sidebar, #backdrop, #search-scrim, .skip-link, #cookie-banner, .fav-mark, .modal-backdrop, #lightbox, .batch-group { display: none !important; }
+  .topbar, #sidebar, #backdrop, #search-scrim, .skip-link, #cookie-banner, .fav-mark, .list-mark,
+  #sl-dock, .sl-card-tools, .modal-backdrop, #lightbox, .batch-group { display: none !important; }
   .layout { grid-template-columns: 1fr; }
   .prose { max-width: none; padding: 0; }
 }

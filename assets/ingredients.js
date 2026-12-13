@@ -33,7 +33,14 @@ function frac(n, d) {
   return { n: n / g, d: d / g };
 }
 function addFrac(whole, [n, d]) { return frac(whole * d + n, d); }
-function toFrac(x) { return frac(Math.round(x * 1000), 1000); }
+function toFrac(x) {
+  // Smallest denominator that reproduces x — so 1.6̅6 renders "1 ⅔", not "1 667/1000".
+  for (let d = 1; d <= 1000; d++) {
+    const n = Math.round(x * d);
+    if (Math.abs(x - n / d) < 1e-6) return frac(n, d);
+  }
+  return frac(Math.round(x * 1000), 1000);
+}
 
 function pluralWord(w) {
   if (/(ch|sh|ss|x|z|s)$/i.test(w)) return w + "es";
@@ -482,6 +489,172 @@ function scrubMethodText(text, names) {
   return { text: out, empty: wordCount(out) < 2 };
 }
 
+/* ------------------------------------------------- shopping-list parsing */
+
+// Unit spellings folded onto one spelling so amounts can be summed
+// ("ounces"/"oz."/"ounce" → "oz", "cups" → "cup").
+const UNIT_CANON = new Map([
+  ["oz", "oz"], ["ounce", "oz"],
+  ["g", "g"], ["gram", "g"],
+  ["kg", "kg"],
+  ["ml", "ml"],
+  ["l", "l"], ["liter", "l"], ["litre", "l"],
+  ["lb","lb"],["pound","lb"],["lbs","lb"],
+  ["qt", "qt"], ["quart", "qt"],
+  ["pt", "pt"], ["pint", "pt"],
+  ["gal", "gal"], ["gallon", "gal"],
+  ["cup", "cup"],
+  ["tbsp", "tbsp"], ["tbs", "tbsp"], ["tbl", "tbsp"], ["tablespoon", "tbsp"],
+  ["tsp", "tsp"], ["teaspoon", "tsp"],
+  ["pinch", "pinch"], ["dash", "dash"], ["handful", "handful"],
+  ["clove", "clove"], ["stick", "stick"], ["slice", "slice"], ["piece", "piece"],
+  ["sprig", "sprig"], ["stalk", "stalk"], ["head", "head"], ["bunch", "bunch"],
+  ["egg", "egg"], ["loaf", "loaf"], ["ear", "ear"], ["pat", "pat"], ["square", "square"],
+]);
+
+// Words for a retail package: "1 can", "2 jars", "3 boxes".
+const PACK_WORDS = new Set([
+  "can", "jar", "box", "bag", "package", "packet", "pkg", "bottle", "pouch",
+  "tub", "tin", "bundle", "case",
+]);
+
+// Units with a real measurable size, i.e. worth suggesting packs for.
+const MEASURE_UNITS = new Set(["oz", "lb", "g", "kg", "ml", "l", "qt", "pt", "gal", "cup", "tbsp", "tsp"]);
+
+// Same-family unit pairs, so "2 lb" and "16 oz" of the same thing merge into
+// one row instead of two. Only within a system: no oz↔g.
+const DIM_OF = { oz: "oz", lb: "oz", g: "g", kg: "g", ml: "ml", l: "ml" };
+const DIM_DIV = { lb: 16, kg: 1000, l: 1000 }; // lb→oz, kg→g, l→ml
+
+// Canonical unit word; "" when the word is not a unit at all.
+function normalizeUnit(w) {
+  const u = String(w || "").toLowerCase().replace(/[^a-z]/g, "");
+  if (!u) return "";
+  if (UNIT_CANON.has(u)) return UNIT_CANON.get(u);
+  const sing = singularWord(u);
+  if (UNIT_CANON.has(sing)) return UNIT_CANON.get(sing);
+  if (PACK_WORDS.has(u)) return u;
+  if (PACK_WORDS.has(sing)) return sing;
+  if (UNIT_SING.has(u)) return u;
+  if (UNIT_SING.has(sing)) return sing;
+  return UNIT_PLURAL.has(u) ? sing : "";
+}
+
+// Convert n from one unit to another in the same family; null when the pair
+// is not convertible.
+function convertUnit(n, from, to) {
+  if (from === to) return n;
+  if (!DIM_OF[from] || DIM_OF[from] !== DIM_OF[to]) return null;
+  const finer = DIM_DIV[from] ? to : from; // oz, g, ml are the fine sides
+  const coarser = finer === from ? to : from;
+  const k = DIM_DIV[coarser];
+  if (!k) return null;
+  return coarser === from ? n * k : n / k;
+}
+
+// Sizes written next to a package unit: "2 (15-ounce) cans", "2 8oz cans",
+// "(14.5 oz)", "1 - 14g can". Cups and friends are deliberately absent —
+// "1 quart broth" is an amount, not a package.
+const RX_PACK_SIZE =
+  /(\d+(?:[.,]\d+)?|\d*\s*[½-⅞])\s*[-–]?\s*(oz|ounces?|grams?|g|kg|ml|liters?|litres?|l|pounds?|lbs?)\b/gi;
+
+function packSizesOf(line) {
+  const out = [];
+  for (const m of String(line).matchAll(RX_PACK_SIZE)) {
+    const q = parseAt(m[1], 0);
+    const unit = normalizeUnit(m[2]);
+    if (!q || !unit) continue;
+    const n = Math.max(...q.values.map((v) => v.n / v.d));
+    if (n > 0) out.push({ n, unit });
+  }
+  return out;
+}
+
+// "1 dozen eggs" multiplies the count; it is not a unit.
+const MULT_WORDS = new Map([["dozen", 12]]);
+
+// Only the curated unit words count as lead-in noise: normalizeUnit() also
+// knows cooking words like "tomato", and that one belongs to a name.
+function isUnitWord(w) {
+  const lw = String(w).toLowerCase();
+  if (PACK_WORDS.has(lw) || PACK_WORDS.has(singularWord(lw)) || MULT_WORDS.has(lw)) return true;
+  const u = normalizeUnit(lw);
+  return !!u && (UNIT_CANON.has(u) || UNIT_CANON.has(singularWord(lw)));
+}
+
+// The name for the shopping list: quantity, unit, pack size and pack word are
+// all lead-in noise in front of it ("1 (16 oz) can tomato sauce (NOT PASTE)"
+// → "tomato sauce"). ingredientCore() only strips cooking units, so pack
+// notation has to come off here.
+function shoppingName(line) {
+  const q = parseQuantity(line);
+  let s = (q && q.start <= 1 ? line.slice(q.end) : String(line)).replace(/^[\s,;.\-–]+/, "").replace(/\s+/g, " ").trim();
+  for (let i = 0; i < 4; i++) {
+    let m =
+      /^[([{]\s*\d+(?:[.,]\d+)?\s*[-–]?\s*[A-Za-z.]+\s*[)\]]\s*(?:each\b)?\s*/i.exec(s) || // "(16 oz)" "(15-ounce)"
+      /^[A-Za-z]+\(\s*s\s*\)\s*/i.exec(s) || // "cup(s)"
+      /^\d+(?:[.,]\d+)?\s*[-–]?\s*[A-Za-z.]+\s*/i.exec(s); // "8oz" "15-ounce"
+    if (!m) {
+      const w = /^([A-Za-z.]+)\s*\)?\s*(?:of\s+)?/i.exec(s);
+      if (w && isUnitWord(w[1])) m = w; // "cans" "oz." "dozen" "cups"
+    }
+    if (!m || !m[0].length) break;
+    const rest = s.slice(m[0].length).replace(/^[\s,;(.\-–]+/, "").trim();
+    if (!rest) break; // the word was the ingredient itself ("3 eggs")
+    s = rest;
+  }
+  s = s.split(NAME_CUT)[0].replace(/[\s,;.()-]+$/, "").trim();
+  if (!s || /^\d/.test(s) || wordCount(s) > 6) return "";
+  return s;
+}
+
+// One ingredient bullet → what the shopping list needs from it:
+// { raw, name, n, unit, kind, packs }. `n` is the amount (a range takes its
+// upper bound, so you buy enough for the larger case); `unit` is canonical;
+// `kind` is "measure" (oz/cup/…), "count" (cans of an unknown size) or
+// "none" ("salt to taste"); `packs` are the package sizes the line names.
+// A pack count ("2 (15-ounce) cans") is folded into its size so it merges
+// with a "16 oz. can tomato sauce" line from another recipe.
+function parseIngredientLine(line, cap = 3) {
+  const raw = String(line).replace(/\s+/g, " ").trim();
+  const packs = packSizesOf(raw);
+  const name = shoppingName(raw) || extractIngredientName(raw, cap) || raw;
+  const q = parseQuantity(raw);
+  if (!q) return { raw, name, n: null, unit: "", kind: "none", packs };
+
+  // First word after the amount that is a unit, a pack word or a multiplier.
+  let unit = "";
+  let mult = 1;
+  for (const w of raw.slice(q.end).matchAll(/[A-Za-z]+/g)) {
+    const lw = w[0].toLowerCase();
+    if (MULT_WORDS.has(lw)) {
+      mult *= MULT_WORDS.get(lw);
+      continue;
+    }
+    const u = normalizeUnit(w[0]);
+    if (u) {
+      unit = u;
+      break;
+    }
+  }
+  const n = Math.max(...q.values.map((v) => v.n / v.d)) * mult;
+  const size = packs.find((p) => MEASURE_UNITS.has(p.unit));
+  const out = (v, u, kind) => ({ raw, name, n: v, unit: u, kind, packs });
+
+  // A package word means the amount is cans of something: multiply the count
+  // by the size the line names ("2 (15-ounce) cans" → 30 oz).
+  if (PACK_WORDS.has(unit))
+    return size ? out(n * size.n, size.unit, "measure") : out(n, unit, n > 0 ? "count" : "none");
+  // A real unit right after the amount may itself be the pack size
+  // ("16 oz. can" is one 16 oz can; "2 8oz cans" is 16 oz).
+  if (unit && MEASURE_UNITS.has(unit))
+    return size && size.n !== n ? out(n * size.n, size.unit, "measure") : out(n, unit, "measure");
+  if (unit) return out(n, unit, n > 0 ? "count" : "none");
+  // No unit word at all but the line named a size: "beef chuck, 3 lb".
+  if (size) return out(size.n, size.unit, "measure");
+  return out(n, "", n > 0 ? "count" : "none");
+}
+
 export {
   parseQuantity,
   scaleQuantityText,
@@ -492,4 +665,14 @@ export {
   compoundPartsRaw,
   eachPrefix,
   canonicalName,
+  groupOf,
+  parseIngredientLine,
+  packSizesOf,
+  normalizeUnit,
+  convertUnit,
+  pluralWord,
+  fmtFraction,
+  toFrac,
+  MEASURE_UNITS,
+  PACK_WORDS,
 };

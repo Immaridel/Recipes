@@ -6,13 +6,13 @@ import { parseReadme, buildNav, setActiveNav, CHEVRON, starIcon } from "./help-n
 import {
   indexIngredientNames,
   ruleFor,
-  scaleQuantityText,
-  scrubMethodText,
-  eachPrefix,
-  parseQuantity,
 } from "./ingredients.js";
+import { createIngredientSections } from "./ingredient-dom.js";
+import { loadList, saveList, addItem, removeItem, hasItem } from "./shopping.js";
+import { renderShoppingPage, refreshShopping, unmountDock } from "./shopping-view.js";
 
 const HOME = "README.md";
+const SHOPPING = "Shopping-List"; // reserved route, not a .md file
 
 const $ = (sel) => document.querySelector(sel);
 const sidebar = $("#sidebar");
@@ -148,6 +148,8 @@ function currentPath() {
 }
 
 async function showPage(path) {
+  if (path === SHOPPING) return showShoppingList();
+  unmountDock(); // the shopping-list dock belongs to that page alone
   if (path === HOME) {
     document.title = "Cameron Family Recipes";
     content.innerHTML =
@@ -166,9 +168,11 @@ async function showPage(path) {
     const entry = entries.get(path);
     const title = entry ? entry.title : (md.match(/^#\s+(.+)$/m)?.[1] ?? path);
     document.title = `${title} — Cameron Family Recipes`;
-    if (entry) content.querySelector("article")?.append(favMark(path));
-    batchFactor = 1; // batch scaling never carries across pages
-    applyIngredientTransforms();
+    const article = content.querySelector("article");
+    if (entry) article?.append(favMark(path), listMark(path));
+    // one controller per render: batch scaling never carries across pages
+    sections = createIngredientSections(article, () => prefs.rules);
+    sections.apply();
   } catch {
     content.innerHTML =
       `<article class="prose fade"><h1>Not found</h1>` +
@@ -390,14 +394,8 @@ const DARK_THEMES = [
 ];
 const DEFAULTS = { mode: "auto", light: "linen", dark: "slate", favorites: [], favCollapsed: [], rules: [] };
 
-const themeBtn = $("#theme-btn");
-const paletteBtn = $("#palette-btn");
 const paletteMenu = $("#palette-menu");
-const THEME_ICONS = {
-  auto: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
-  light: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg>',
-  dark: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4a7 7 0 0 0 9.5 9.5Z"/></svg>',
-};
+const MODE_LABEL = { auto: "Automatic", light: "Light", dark: "Dark" };
 
 const readCookie = (name) => {
   const m = document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
@@ -448,8 +446,10 @@ function savePrefs() {
 }
 
 const CONSENT_TEXT = {
-  denied: "Cookies declined — choices apply to this visit only.",
-  allowed: "Cookies save your theme and favorites for your next visit.",
+  denied:
+    "Cookies declined — theme and favorites apply to this visit only. Your shopping list is still saved in this browser.",
+  allowed:
+    "Cookies save your theme and favorites for your next visit. Shopping lists live in this browser, never in the cookie.",
 };
 
 // Reflects the current consent in the palette menu's note row, letting the
@@ -482,9 +482,7 @@ darkMq.addEventListener("change", () => {
 function applyTheme() {
   const isDark = prefs.mode === "dark" || (prefs.mode === "auto" && darkMq.matches);
   document.documentElement.dataset.palette = isDark ? prefs.dark : prefs.light;
-  themeBtn.innerHTML = THEME_ICONS[prefs.mode];
-  themeBtn.title = `Theme: ${prefs.mode} (click to change)`;
-  themeBtn.setAttribute("aria-label", `Theme: ${prefs.mode}. Click to change.`);
+  syncThemeOpts();
   for (const r of paletteMenu.querySelectorAll("input")) {
     r.checked = r.value === prefs[r.name];
   }
@@ -515,35 +513,30 @@ function buildPaletteMenu() {
   });
 }
 
-function wireTheme() {
-  themeBtn.addEventListener("click", () => {
-    prefs.mode = MODES[(MODES.indexOf(prefs.mode) + 1) % MODES.length];
-    savePrefs();
-    applyTheme();
-  });
+// The theme toggle lives inside Site Preferences (Theme section) as three
+// explicit choices instead of a cycling icon button.
+function buildThemeOpts() {
+  $("#theme-opts").innerHTML = MODES
+    .map(
+      (m) =>
+        `<button type="button" class="theme-opt" data-mode="${m}" aria-pressed="false">${MODE_LABEL[m]}</button>`,
+    )
+    .join("");
 }
 
-function wirePaletteMenu() {
-  const open = (on) => {
-    paletteMenu.hidden = !on;
-    paletteBtn.setAttribute("aria-expanded", String(on));
-    if (on) {
-      syncConsentNote();
-      closeFavMenu(); // topbar dropdowns are mutually exclusive
-      closePrefsMenu();
-    }
-  };
-  closePaletteMenu = () => open(false);
-  paletteBtn.addEventListener("click", () => open(paletteMenu.hidden));
-  $("#pm-consent").addEventListener("click", flipConsent);
-  document.addEventListener("click", (e) => {
-    if (!e.target.closest("#palette-wrap")) open(false);
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !paletteMenu.hidden) {
-      open(false);
-      paletteBtn.focus();
-    }
+function syncThemeOpts() {
+  for (const b of $("#theme-opts").querySelectorAll(".theme-opt"))
+    b.setAttribute("aria-pressed", String(b.dataset.mode === prefs.mode));
+  $("#sp-theme-cur").textContent = MODE_LABEL[prefs.mode];
+}
+
+function wireTheme() {
+  $("#theme-opts").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-mode]");
+    if (!b) return;
+    prefs.mode = b.dataset.mode;
+    savePrefs();
+    applyTheme();
   });
 }
 
@@ -553,9 +546,8 @@ const favBtn = $("#fav-btn");
 const favMenu = $("#fav-menu");
 
 // Cross-close hooks, assigned by each menu's wire function.
-let closePaletteMenu = () => {};
+let closeSitePrefs = () => {};
 let closeFavMenu = () => {};
-let closePrefsMenu = () => {};
 
 const isFav = (path) => prefs.favorites.includes(path);
 
@@ -668,8 +660,7 @@ function wireFavMenu() {
     favBtn.setAttribute("aria-expanded", String(on));
     if (on) {
       renderFavMenu();
-      closePaletteMenu(); // topbar dropdowns are mutually exclusive
-      closePrefsMenu();
+      closeSitePrefs(); // topbar dropdowns are mutually exclusive
     }
   };
   closeFavMenu = () => open(false);
@@ -774,261 +765,90 @@ function wireMenu() {
 
 /* ------------------------------------------- ingredient rules & batch scaling */
 
-let batchFactor = 1; // page batch multiplier; 1 = off
-
 const prefsBtn = $("#prefs-btn");
 const prefsMenu = $("#prefs-menu");
 
-// Headings whose sibling lists are ingredient or method sections. h3
-// subsections (### Topping, …) belong to the enclosing section.
-function sectionSiblings(heading) {
-  const out = [];
-  let n = heading.nextElementSibling;
-  while (n && n.tagName !== "H2") {
-    out.push(n);
-    n = n.nextElementSibling;
-  }
-  return out;
+// The scaling itself lives in ingredient-dom.js so the shopping-list cards
+// share it; a page keeps one controller per rendered article.
+let sections = null;
+const applyIngredientTransforms = () => sections?.apply();
+
+/* ----------------------------------------------------------- shopping list */
+
+let list = loadList(); // { path, batch } entries in localStorage, see shopping.js
+const listBtn = $("#sl-btn");
+const listCount = $("#sl-count");
+
+function renderListCount() {
+  listCount.textContent = String(list.length);
+  listCount.hidden = list.length === 0;
+  listBtn.title =
+    (list.length
+      ? `Shopping List: ${list.length} recipe${list.length === 1 ? "" : "s"}`
+      : "Shopping List") + " — merged amounts and where to buy them";
 }
 
-const firstText = (el) =>
-  el.firstChild && el.firstChild.nodeType === Node.TEXT_NODE ? el.firstChild : el;
-
-function applyIngredientTransforms() {
-  const article = content.querySelector("article");
-  if (!article) return;
-  for (const h2 of article.querySelectorAll("h2")) {
-    const t = h2.textContent.trim().toLowerCase();
-    if (t === "ingredients") applyToIngredients(h2);
-    else if (t === "method" || t === "directions") applyToMethod(h2);
-  }
+function setInList(path, on) {
+  list = on ? addItem(list, path) : removeItem(list, path);
+  saveList(list);
+  renderListCount();
 }
 
-function ensureBatchControl(h2) {
-  let grp = h2.nextElementSibling;
-  if (!grp || !grp.classList.contains("batch-group")) {
-    grp = document.createElement("div");
-    grp.className = "batch-group";
-    grp.innerHTML =
-      `<span class="batch-label">Batch Size:</span>` +
-      `<button type="button" class="batch-btn" data-f="2" aria-pressed="false">2x</button>` +
-      `<button type="button" class="batch-btn" data-f="3" aria-pressed="false">3x</button>` +
-      `<label class="batch-custom-wrap">custom` +
-      `<input class="batch-custom" type="number" min="0.25" max="100" step="0.25" placeholder="1" aria-label="Custom batch size"></label>`;
-    for (const b of grp.querySelectorAll(".batch-btn")) {
-      b.title = `Multiply every measurement on this page by ${b.dataset.f}`;
-      b.addEventListener("click", () => {
-        const f = Number(b.dataset.f);
-        batchFactor = batchFactor === f ? 1 : f; // re-click turns it off
-        applyIngredientTransforms();
-      });
-    }
-    const inp = grp.querySelector(".batch-custom");
-    inp.title = "Multiply every measurement by your own factor (Enter to apply)";
-    const commit = () => {
-      const v = parseFloat(inp.value);
-      batchFactor = Number.isFinite(v) && v > 0 && v <= 100 ? v : 1;
-      applyIngredientTransforms();
-    };
-    inp.addEventListener("change", commit);
-    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") commit(); });
-    h2.after(grp);
-  }
-  const customActive = batchFactor !== 1 && batchFactor !== 2 && batchFactor !== 3;
-  for (const b of grp.querySelectorAll(".batch-btn"))
-    b.setAttribute("aria-pressed", String(batchFactor === Number(b.dataset.f)));
-  const inp = grp.querySelector(".batch-custom");
-  if (document.activeElement !== inp) inp.value = customActive ? String(batchFactor) : "";
-  grp.classList.toggle("batch-on", batchFactor !== 1);
-}
+const CART_ICON =
+  '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 7h13l-1.1 11.2a1.7 1.7 0 0 1-1.7 1.5H8.3a1.7 1.7 0 0 1-1.7-1.5Z"/><path d="M8.8 9.4V6.6a3.2 3.2 0 0 1 6.4 0v2.8"/></svg>';
 
-const wordCount = (s) => (s.match(/\S+/g) || []).length;
-
-// Split a raw ingredient line into per-ingredient segments when it names
-// several things: "2 tsp of salt and 1/2 tsp of black pepper",
-// "½ teaspoon each salt and pepper", "salt/pepper". Commas split only
-// alongside and/&/slash so prep tails ("1 cup sugar, packed") survive.
-function splitRawSegments(text) {
-  if (!/(?:\s+and\s+|\s*&\s*|(?<=\p{L})\/(?=\p{L}))/iu.test(text)) return null;
-  const re = /(?:\s+and\s+|\s*&\s*|(?<=\p{L})\s*[/,]\s*(?=\p{L}))/giu;
-  const parts = [];
-  const seps = [];
-  let prev = 0;
-  let m;
-  while ((m = re.exec(text))) {
-    if (/^\s*[/,]/.test(m[0]) && /^\s*(?:or|and|to|about)\b/iu.test(text.slice(m.index + m[0].length)))
-      continue; // "pepper, or to taste": the comma leads a phrase, not an ingredient
-    parts.push(text.slice(prev, m.index).trim());
-    seps.push(m[0].replace(/\s+/g, " ").trim());
-    prev = m.index + m[0].length;
-  }
-  parts.push(text.slice(prev).trim());
-  if (parts.length < 2 || parts.length > 4) return null;
-  if (parts.some((p) => !/[\p{L}]/u.test(p) || wordCount(p) > 5)) return null;
-  return { parts, seps };
-}
-
-// Returns true when the line was handled as a compound bullet: excluded
-// parts drop out (line hidden when all parts are), parts with different
-// effective amounts scale in place or split into separate bullets.
-function applyCompound(li, text) {
-  const raw = splitRawSegments(text);
-  if (!raw) return false;
-  const info = raw.parts.map((p) => ({ text: p, rule: ruleFor(prefs.rules, p) }));
-  if (!info.some((i) => i.rule)) return false; // rules name none of the parts
-  const shared = eachPrefix(text);
-
-  // effective factor per part: rule factor × batch, but only where the
-  // part (or the shared "each" prefix) actually carries a quantity
-  const eff = info.map((i) => {
-    if (!shared && !parseQuantity(i.text)) return 1;
-    return (i.rule && !i.rule.exclude ? i.rule.factor : 1) * batchFactor;
+// Plainly labeled toggle on every recipe page, beside the favorite star.
+function listMark(path) {
+  const b = document.createElement("button");
+  b.type = "button";
+  const paint = () => {
+    const on = hasItem(list, path);
+    b.className = "list-mark" + (on ? " on" : "");
+    b.innerHTML = `${CART_ICON}<span>${on ? "On Shopping List" : "Add to Shopping List"}</span>`;
+    b.setAttribute("aria-pressed", String(on));
+    b.title = on
+      ? "Take this recipe off your shopping list"
+      : "Add this recipe's ingredients to your shopping list";
+  };
+  paint();
+  b.addEventListener("click", () => {
+    setInList(path, !hasItem(list, path));
+    paint();
   });
-  const ownQty = info.map((i) => {
-    const q = parseQuantity(i.text);
-    if (!q) return false;
-    if (shared) {
-      const e = /\beach\b/i.exec(i.text);
-      if (e && q.start < e.index) return false; // that quantity is the shared prefix
-    }
-    return true;
+  return b;
+}
+
+// #/Shopping-List: recipe entries on top (each with its own Batch Size and a
+// Remove button), merged amounts below, exports in the side dock.
+async function showShoppingList() {
+  document.title = "Shopping List — Cameron Family Recipes";
+  content.innerHTML = `<article class="prose fade"><h1>Shopping List</h1><p>Loading…</p></article>`;
+  await renderShoppingPage({
+    content,
+    items: list,
+    rules: () => prefs.rules,
+    getText,
+    entries,
+    onBatch: (path, f) => {
+      const it = list.find((i) => i.path === path);
+      if (it) it.batch = f;
+      saveList(list);
+      refreshShopping(); // merged amounts follow the new batch size
+    },
+    onRemove: (path) => {
+      list = removeItem(list, path);
+      saveList(list);
+      renderListCount();
+      showShoppingList();
+    },
+    onClear: () => {
+      list = [];
+      saveList(list);
+      renderListCount();
+      showShoppingList();
+    },
   });
-
-  const kept = info.map((_, k) => k).filter((k) => !(info[k].rule && info[k].rule.exclude));
-  if (!kept.length) {
-    li.classList.add("li-excluded");
-    return true;
-  }
-  const keptF = kept.map((k) => eff[k]);
-  const joinKept = (texts) =>
-    kept
-      .reduce((acc, k, j) => (j === 0 ? texts[j] : acc + " " + (raw.seps[kept[j - 1]] || "and") + " " + texts[j]), "")
-      .replace(/\s*\/\s*/g, "/")
-      .replace(/\s+,/g, ",");
-
-  if (keptF.every((f) => f === keptF[0])) {
-    if (kept.length === info.length) {
-      if (keptF[0] !== 1) {
-        const out = scaleQuantityText(text, keptF[0], true);
-        if (out !== null) li.textContent = out;
-      }
-      return true;
-    }
-    // an ingredient was excluded: rebuild the line from the surviving parts
-    let rebuilt = joinKept(kept.map((k) => info[k].text));
-    if (kept.length === 1 && shared) rebuilt = rebuilt.replace(/\s*\beach\b[:,\s]*/gi, " ");
-    if (keptF[0] !== 1) {
-      const out = scaleQuantityText(rebuilt, keptF[0], true);
-      if (out !== null) rebuilt = out;
-    }
-    li.textContent = rebuilt.replace(/\s{2,}/g, " ").trim();
-    return true;
-  }
-
-  if (kept.every((k) => ownQty[k])) {
-    // every part brings its own measurement: scale each in place
-    li.textContent = joinKept(
-      kept.map((k, j) => scaleQuantityText(info[k].text, keptF[j], true) ?? info[k].text),
-    );
-    return true;
-  }
-
-  if (shared) {
-    // "½ teaspoon each salt and pepper": separate bullets so each part
-    // gets its own scaled share of the shared measurement
-    const texts = kept.map((k, j) => {
-      if (ownQty[k]) return scaleQuantityText(info[k].text, keptF[j], true) ?? info[k].text;
-      const base = scaleQuantityText(`${shared.quantity} ${shared.unit}`, keptF[j]) ?? `${shared.quantity} ${shared.unit}`;
-      const name = info[k].text.replace(/^[^,;]*?\beach\b[:,\s]*/i, "").trim() || info[k].text;
-      return `${base} ${name}`;
-    });
-    li.textContent = texts[0];
-    let prevEl = li;
-    for (const t of texts.slice(1)) {
-      const b = document.createElement("li");
-      b.className = "li-split";
-      b.textContent = t;
-      prevEl.after(b);
-      prevEl = b;
-    }
-    return true;
-  }
-
-  // parts mix measured and unmeasured without a shared prefix: scale the
-  // whole line by the one factor that differs from 1
-  const f = keptF.find((x) => x !== 1);
-  if (f) {
-    const out = scaleQuantityText(text, f, true);
-    if (out !== null) li.textContent = out;
-  }
-  return true;
-}
-
-function applyToIngredients(h2) {
-  ensureBatchControl(h2);
-  for (const sec of sectionSiblings(h2)) {
-    if (sec.tagName !== "UL" && sec.tagName !== "OL") continue;
-    // split bullets are recreated from the originals on every pass
-    for (const n of sec.querySelectorAll(":scope > li.li-split")) n.remove();
-    for (const li of sec.querySelectorAll(":scope > li")) {
-      // original markup is captured once; every pass restores before scaling
-      if (!("orig" in li.dataset)) li.dataset.orig = li.innerHTML;
-      li.innerHTML = li.dataset.orig;
-      li.classList.remove("li-excluded");
-      const text = (li.textContent || "").replace(/\s+/g, " ").trim();
-      if (!text) continue;
-      if (
-        ![...li.childNodes].some((n) => n.nodeType === Node.ELEMENT_NODE) &&
-        applyCompound(li, text)
-      )
-        continue;
-      const rule = ruleFor(prefs.rules, text);
-      if (rule && rule.exclude) {
-        li.classList.add("li-excluded");
-        continue;
-      }
-      // rule factor composes with the batch multiplier: half rule × 2 batch = full
-      const factor = (rule ? rule.factor : 1) * batchFactor;
-      if (!(factor > 0) || factor === 1) continue;
-      const out = scaleQuantityText(text, factor, true);
-      if (out === null) continue; // "to taste" and friends: untouched
-      if (![...li.childNodes].some((n) => n.nodeType === Node.ELEMENT_NODE)) {
-        li.textContent = out;
-      } else {
-        // links/images inside the line are preserved; the amount lives in
-        // the leading text run
-        const head = (li.firstChild && li.firstChild.nodeType === Node.TEXT_NODE
-          ? li.firstChild.textContent
-          : text).trim();
-        const headOut = scaleQuantityText(head, factor, true);
-        if (headOut !== null && headOut !== head) firstText(li).textContent = headOut + " ";
-      }
-    }
-  }
-}
-
-function applyToMethod(h2) {
-  const exclusions = prefs.rules.filter((r) => r.exclude).map((r) => r.name);
-  for (const sec of sectionSiblings(h2)) {
-    if (sec.tagName === "P") {
-      scrubItem(sec, exclusions);
-    } else if (sec.tagName === "UL" || sec.tagName === "OL") {
-      for (const it of sec.querySelectorAll("li")) scrubItem(it, exclusions);
-    }
-  }
-}
-
-function scrubItem(it, exclusions) {
-  if (!("origtext" in it.dataset)) it.dataset.origtext = it.textContent;
-  it.textContent = it.dataset.origtext;
-  it.classList.remove("li-excluded");
-  if (!exclusions.length) return;
-  const { text, empty } = scrubMethodText(it.textContent, exclusions);
-  if (empty) {
-    it.classList.add("li-excluded");
-    return;
-  }
-  it.textContent = text;
+  setActiveNav(sidebar, SHOPPING); // nothing in the README nav matches this route
 }
 
 /* preferences menu ------------------------------------------------------ */
@@ -1076,7 +896,7 @@ function renderPrefsMenu() {
       return `<div class="pi-rule"><span class="pi-name" title="${esc(r.name)}">${esc(r.name)}</span>${btn("half", "½×")}${btn("double", "2×")}${custom}${btn("exclude", "Exclude")}<button type="button" class="pi-mode pi-del" data-del="${i}" title="Remove rule" aria-label="Remove rule for ${esc(r.name)}">×</button></div>`;
     })
     .join("");
-  prefsMenu.innerHTML =
+  $("#sp-ing").innerHTML =
     `<div class="pm-title">Ingredient rules</div>
      <div class="pi-search">
        <input id="pi-input" type="text" placeholder="Ingredient name…" autocomplete="off" spellcheck="false" aria-label="Search ingredients to add a rule">
@@ -1125,18 +945,31 @@ function renderSuggest() {
   box.hidden = !html;
 }
 
-function wirePrefsMenu() {
+function wireSitePrefs() {
   const open = (on) => {
     prefsMenu.hidden = !on;
     prefsBtn.setAttribute("aria-expanded", String(on));
     if (on) {
-      renderPrefsMenu();
-      closePaletteMenu(); // topbar dropdowns are mutually exclusive
-      closeFavMenu();
+      syncConsentNote();
+      closeFavMenu(); // topbar dropdowns are mutually exclusive
     }
   };
-  closePrefsMenu = () => open(false);
+  closeSitePrefs = () => open(false);
   prefsBtn.addEventListener("click", () => open(prefsMenu.hidden));
+
+  // Theme, Theme Colors and Ingredient Preferences expand in place.
+  prefsMenu.addEventListener("click", (e) => {
+    const acc = e.target.closest(".sp-acc");
+    if (!acc) return;
+    const body = document.getElementById("sp-" + acc.dataset.sp);
+    if (!body) return;
+    const on = body.hidden;
+    body.hidden = !on;
+    acc.setAttribute("aria-expanded", String(on));
+  });
+  $("#pm-consent").addEventListener("click", flipConsent);
+
+  renderPrefsMenu(); // the Ingredient Preferences section body
 
   let piTimer = 0;
   prefsMenu.addEventListener("input", (e) => {
@@ -1238,11 +1071,12 @@ async function main() {
   window.addEventListener("resize", setHeaderH);
 
   buildPaletteMenu();
+  buildThemeOpts();
   applyTheme();
   wireTheme();
-  wirePaletteMenu();
   wireFavMenu();
-  wirePrefsMenu();
+  wireSitePrefs();
+  renderListCount();
   wireClearConfirm();
   wireCookieBanner();
   wireMenu();
