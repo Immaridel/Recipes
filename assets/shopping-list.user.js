@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recipe Shopping List (grocery helper)
 // @namespace    https://immaridel.com/recipes
-// @version      1.1.9
+// @version      1.1.10
 // @description  Captures the shopping list from the Cameron family recipe site and shows it in a collapsible right-edge sidebar on Walmart and every Kroger-group banner (Kroger, Harris Teeter, Fred Meyer, Ralphs, …). Click an item to search for it in this tab (ctrl/cmd-click opens a new tab); the cart check strikes out what is already in the cart and flags short quantities.
 // @match        https://immaridel.com/*
 // @match        https://*.immaridel.com/*
@@ -180,7 +180,10 @@
       searchParam: "q",
       // Real cart lines are li[data-cart-item-id]; div[data-item-id] also
       // matches recommendation tiles on search/cart pages → false strikethroughs.
-      cart: ["li[data-cart-item-id]", "li[data-item-id]", "#cart-items li"],
+      // The quantity stepper is an independent row anchor: it catches lines
+      // that no longer carry data-cart-item-id (the stepper never renders in
+      // a "Save for later" tile, so those stay ignored).
+      cart: ["li[data-cart-item-id]", "[data-testid*='quantity-stepper' i]", "li[data-item-id]", "#cart-items li"],
       cartUrl: "/cart",
     },
     "www.kroger.com": krogerLike("Kroger"),
@@ -236,13 +239,17 @@
   const head = (s) => { const t = tokens(s); let i = t.length - 1; while (i > 0 && (SIZE_WORD.test(t[i]) || FORM_WORD.test(t[i]))) i--; return i >= 0 ? t[i] : ""; };
 
   function score(listName, cartTitle) {
-    const a = new Set(tokens(listName));
-    const b = new Set(tokens(cartTitle));
+    // "McCormicks Beef Stew seasoning" vs "McCormick Classic Beef Stew Seasoning
+    // Mix": a trailing "s" on one side only must not count against us.
+    const tok = (t) => (t.length > 3 && t.endsWith("s") ? t.slice(0, -1) : t);
+    const a = new Set(tokens(listName).map(tok));
+    const b = new Set();
+    for (const t of tokens(cartTitle)) { b.add(t); b.add(tok(t)); }
     if (!a.size || !b.size) return 0;
     let hits = 0;
     for (const w of a) if (b.has(w)) hits++;
     let s = hits / Math.min(a.size, b.size);
-    if (head(listName) === head(cartTitle)) s += 0.5;
+    if (tok(head(listName)) === tok(head(cartTitle))) s += 0.5;
     return s;
   }
 
@@ -269,7 +276,7 @@
     return nodes.map((el) => {
       const titleEl =
         el.querySelector('[data-hook="product-title"], .spark-text, a[aria-label], h2, h3, .product-title, [class*="title" i]');
-      const qtyEl = el.querySelector('[data-hook="item-qty"], [class*="qty" i], [name*="quantity" i], [aria-label*="qty" i], [data-test*="qty" i], [data-testid*="qty" i], select, input[type="number"], input[type="text"]');
+      const qtyEl = el.querySelector('[data-hook="item-qty"], [class*="qty" i], [name*="quantity" i], [aria-label*="qty" i], [data-test*="qty" i], [data-testid*="qty" i], [data-test*="quantity" i], [data-testid*="quantity" i], select, input[type="number"], input[type="text"]');
       // Numeric-first chain: the qty element's value, then the first number in
       // its text, then the row text ("Quantity: 2" / "Qty: 2"). A matched
       // element with no number (stepper wrappers, icon-only spans) must fall
@@ -546,6 +553,7 @@
       // also contain "product" in their href and are never cart rows.
       const cands = [
         '[data-test*="cart-page" i]',
+        '[data-testid*="cart-page-item" i]',
         '[data-testid*="cart" i]',
         '[class*="QuantityStepper" i]',
         'a[href*="/pd/"]',
