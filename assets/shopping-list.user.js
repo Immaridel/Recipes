@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recipe Shopping List (grocery helper)
 // @namespace    https://immaridel.com/recipes
-// @version      1.1.1
+// @version      1.1.2
 // @description  Captures the shopping list from the Cameron family recipe site and shows it in a collapsible right-edge sidebar on Walmart and every Kroger-group banner (Kroger, Harris Teeter, Fred Meyer, Ralphs, …). Click an item to search for it in this tab (ctrl/cmd-click opens a new tab); the cart check strikes out what is already in the cart and flags short quantities.
 // @match        https://immaridel.com/*
 // @match        https://*.immaridel.com/*
@@ -122,16 +122,39 @@
     b.id = "rsl-capture";
     b.type = "button";
     b.textContent = "Send this list to the grocery userscript";
-    b.style.cssText =
-      "position:fixed;z-index:99999;bottom:1rem;left:1rem;padding:.5rem .85rem;" +
-      "border:1px solid #888;border-radius:8px;background:#fff;color:#111;font:inherit;" +
-      "font-size:.85rem;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.18)";
     b.addEventListener("click", () => {
       const p = captureFromPage();
       b.textContent = p ? `Captured ${p.items.length} items.` : "Nothing to capture on this page.";
       setTimeout(() => (b.textContent = "Send this list to the grocery userscript"), 2500);
     });
     document.body.appendChild(b);
+    positionCaptureButton();
+  }
+
+  // The button floats just under the Nav Box (dock), so measure the dock and
+  // keep the button inside the viewport when the dock grows or resizes.
+  function positionCaptureButton() {
+    const b = document.getElementById("rsl-capture");
+    if (!b) return;
+    const dock = document.getElementById("sl-dock");
+    if (!dock) {
+      b.style.top = "";
+      b.style.bottom = "";
+      return;
+    }
+    let top = dock.getBoundingClientRect().bottom + 10;
+    const max = window.innerHeight - b.offsetHeight - 8;
+    if (top > max) top = Math.max(8, max);
+    b.style.top = Math.round(top) + "px";
+    b.style.bottom = "auto";
+  }
+
+  function watchDock() {
+    const dock = document.getElementById("sl-dock");
+    if (dock && !dock.__rslRO) {
+      dock.__rslRO = true;
+      new ResizeObserver(() => requestAnimationFrame(positionCaptureButton)).observe(dock);
+    }
   }
   /* ------------------------------------------------------------- stores */
 
@@ -313,6 +336,11 @@
 .rsl-short{background:#fff8e6}
 .rsl-short .rsl-flag{color:#9a6700}
 .rsl-foot{padding:.5rem .8rem;border-top:1px solid #ddd;color:#555;font-size:.78rem}
+#rsl-capture{position:fixed;right:.75rem;bottom:1rem;z-index:39;padding:.5rem .85rem;
+  border:1px solid currentColor;border-radius:8px;background:var(--surface);color:var(--accent);
+  font:inherit;font-size:.85rem;cursor:pointer;animation:dock-pulse 2.8s ease-in-out infinite}
+#rsl-capture:hover{background:var(--hover)}
+@media print{#rsl-capture{display:none!important}}
 `;
 
   function injectCss() {
@@ -339,7 +367,7 @@
     if (!payload || !payload.items?.length) {
       body.innerHTML = `<h2>Grocery list <span class="rsl-spacer"></span></h2>
         <div class="rsl-foot">Nothing captured yet. On the recipe site, open the Shopping List and press
-        the floating “Send this list to the grocery userscript” button at the bottom-left of the page.</div>`;
+        the floating “Send this list to the grocery userscript” button under the Nav Box.</div>`;
       return;
     }
     const cart = readCart() || [];
@@ -414,9 +442,19 @@
   }
 
   if (isRecipeSite) {
+    injectCss();
     addCaptureButton();
-    new MutationObserver(() => addCaptureButton())
-      .observe(document.body, { childList: true, subtree: true });
+    watchDock();
+    window.addEventListener("resize", positionCaptureButton);
+    new MutationObserver(() => {
+      if (!document.getElementById("sl-data") && !document.querySelector("[data-sl-name]")) {
+        document.getElementById("rsl-capture")?.remove();
+        return;
+      }
+      addCaptureButton();
+      watchDock();
+      positionCaptureButton();
+    }).observe(document.body, { childList: true, subtree: true });
   } else if (store) {
     mountPanel();
   }
