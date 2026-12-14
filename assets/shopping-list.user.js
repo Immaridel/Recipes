@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recipe Shopping List (grocery helper)
 // @namespace    https://immaridel.com/recipes
-// @version      1.1.13
+// @version      1.1.14
 // @description  Captures the shopping list from the Cameron family recipe site and shows it in a collapsible right-edge sidebar on Walmart and every Kroger-group banner (Kroger, Harris Teeter, Fred Meyer, Ralphs, …). Click an item to search for it in this tab (ctrl/cmd-click opens a new tab); the cart check strikes out what is already in the cart and flags short quantities.
 // @match        https://immaridel.com/*
 // @match        https://*.immaridel.com/*
@@ -229,6 +229,22 @@
     "large", "fresh", "whole", "organic", "natural", "boneless", "skinless", "unsalted", "salted",
   ]);
 
+  // Brands seen in this site's recipes plus common US labels and store-brand
+  // markers. Stripped from both sides before scoring so a store-brand swap
+  // still matches ("Rosina Italian style frozen meatballs" ≡ "Harris Teeter
+  // Store Brand Italian Style Frozen Meatballs"). Conservative: no food words.
+  const BRANDS = new Set([
+    "mccormick", "rosina", "del", "monte", "veg-all", "hidden", "valley",
+    "campbell", "progresso", "oscar", "mayer", "hillshire", "farm", "swanson",
+    "pillsbury", "old", "el", "paso", "nestle", "lipton", "kraft", "jimmy",
+    "dean", "giant", "betty", "crocker", "heinz", "hormel", "tyson",
+    "kellogg", "mills", "idahoan", "ocean", "spray", "knorr", "sargento",
+    "tillamook", "cabot", "lunchable", "barilla", "ronzoni", "signature",
+    "kroger", "harris", "teeter", "walmart", "publix", "safeway", "meijer",
+    "albertsons", "wegmans", "lion", "aldi", "winco", "heb", "dierbergs",
+    "dillons", "meyer", "store", "brand", "great", "value",
+  ]);
+
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9\s/._-]/g, " ").replace(/\s+/g, " ").trim();
   const tokens = (s) => norm(s).split(" ").filter((w) => w && !STOP.has(w));
 
@@ -236,9 +252,10 @@
     // "McCormicks Beef Stew seasoning" vs "McCormick Classic Beef Stew Seasoning
     // Mix": a trailing "s" on one side only must not count against us.
     const tok = (t) => (t.length > 3 && t.endsWith("s") ? t.slice(0, -1) : t);
-    const a = new Set(tokens(listName).map(tok));
-    const b = new Set();
-    for (const t of tokens(cartTitle)) { b.add(t); b.add(tok(t)); }
+    const strip = (s) => tokens(s).map(tok).filter((w) => w && !BRANDS.has(w));
+    let a = new Set(strip(listName));
+    if (!a.size) a = new Set(tokens(listName).map(tok)); // brand-only item
+    const b = new Set(strip(cartTitle));
     if (!a.size || !b.size) return 0;
     let hits = 0;
     for (const w of a) if (b.has(w)) hits++;
