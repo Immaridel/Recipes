@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         Recipe Shopping List (grocery helper)
 // @namespace    https://immaridel.com/recipes
-// @version      1.1.4
+// @version      1.1.6
 // @description  Captures the shopping list from the Cameron family recipe site and shows it in a collapsible right-edge sidebar on Walmart and every Kroger-group banner (Kroger, Harris Teeter, Fred Meyer, Ralphs, …). Click an item to search for it in this tab (ctrl/cmd-click opens a new tab); the cart check strikes out what is already in the cart and flags short quantities.
 // @match        https://immaridel.com/*
 // @match        https://*.immaridel.com/*
+// @match        http://immaridel-s3-web.s3-website.us-east-2.amazonaws.com/*
 // @match        http://localhost/*
 // @match        http://127.0.0.1/*
 // @match        https://www.walmart.com/*
@@ -59,7 +60,9 @@
 
   const KEY = "recipes-shopping-list.v1";
   const UI_KEY = "recipes-sl-collapsed.v1";
-  const isRecipeSite = /(^|\.)immaridel\.com$/.test(location.hostname) || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const isRecipeSite = /(^|\.)immaridel\.com$/.test(location.hostname)
+    || /^immaridel-s3-web\.s3-website\.us-east-2\.amazonaws\.com$/.test(location.hostname)
+    || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
   /* ---------------------------------------------------------- storage */
 
@@ -243,34 +246,6 @@
     return s;
   }
 
-  // Pack size of a shelf item, in ounces where it can be worked out.
-  const OZ = { oz: 1, "fl oz": 1, lb: 16, lbs: 16, pound: 16, pounds: 16, g: 0.035274, kg: 35.274, ml: 0.033814, l: 33.814, qt: 32, pt: 16, gal: 128 };
-  function sizeOz(text) {
-    const t = norm(text);
-    let best = 0;
-    const rx = /(\d+(?:\.\d+)?)\s*(fl oz|oz|lbs?|pounds?|kg|g|ml|l|qt|pt|gal)\b/g;
-    let m;
-    while ((m = rx.exec(t))) {
-      const v = parseFloat(m[1]) * (OZ[m[2]] || 0);
-      if (v > best) best = v;
-    }
-    const ct = t.match(/(\d+)\s*(?:ct|count|pack|pk)\b/);
-    if (ct && !best) best = parseFloat(ct[1]); // count-based: treat as units
-    return best;
-  }
-
-  // What the recipe needs, in ounces (or plain count when unit is "").
-  function needOz(item) {
-    const unit = norm(item.unit);
-    if (!unit) {
-      const n = parseFloat(String(item.need || "").match(/\d+(\.\d+)?/)?.[0] || "0");
-      return { need: n, unit: "" };
-    }
-    const factor = OZ[unit] || 1; // the site stores oz/lb/g/kg/ml/l/pt/qt/gal
-    const n = parseFloat(String(item.need || "").match(/[\d.]+/)?.[0] || "0");
-    return { need: n * (unit === "count" ? 1 : factor), unit };
-  }
-
   /* ------------------------------------------------------------ cart read */
 
   function readCart() {
@@ -309,21 +284,34 @@
 
   /* ------------------------------------------------------------- compare */
 
-  // matched  → in the cart in the right amount (strike it out)
-  // short    → the item is there but the quantity is not enough (amber)
+  // Count-based check. Pack sizes in titles rarely line up with the recipe's
+  // weight math (two 15-oz cans never "cover" 30 oz once a single can reads
+  // as 15), so measurement is display-only and the check counts units:
+  // want = how many packages the list says to buy (the "N ×" parts of the buy
+  // hint), have = cart units of every row that matches. matched → strike it
+  // out; short → there but not enough (amber).
+  function wantCount(item) {
+    let packs = 0;
+    const rx = /(\d+(?:\.\d+)?)\s*×/g;
+    let m;
+    while ((m = rx.exec(String(item.buy || "")))) packs += Math.ceil(parseFloat(m[1]));
+    if (packs) return packs;
+    if (!norm(item.unit)) {
+      // Count items ("2 cans"): need is a plain count.
+      const n = parseFloat(String(item.need || "").match(/\d+(?:\.\d+)?/)?.[0]);
+      if (n > 0) return Math.ceil(n);
+    }
+    return 1; // no pack guidance: any quantity in the cart strikes it off
+  }
+
   function compare(list, cart) {
     return list.map((item) => {
-      const { need } = needOz(item);
-      let best = null;
-      let bestScore = 0;
-      for (const c of cart) {
-        const s = score(item.name, c.title);
-        if (s > bestScore) { bestScore = s; best = c; }
-      }
-      if (!best || bestScore < 1.0) return { item, status: "missing", cart: null };
-      const have = sizeOz(best.title) * best.qty || best.qty;
-      if (!need || have + 1e-6 >= need) return { item, status: "matched", cart: best, have };
-      return { item, status: "short", cart: best, have, short: need - have };
+      const want = wantCount(item);
+      let have = 0;
+      for (const c of cart) if (score(item.name, c.title) >= 1.0) have += c.qty;
+      if (!have) return { item, status: "missing" };
+      if (have >= want) return { item, status: "matched", have };
+      return { item, status: "short", have, short: want - have };
     });
   }
 
