@@ -1,11 +1,12 @@
 // ==UserScript==
 // @name         Recipe Shopping List (grocery helper)
 // @namespace    https://immaridel.com/recipes
-// @version      1.1.0
+// @version      1.1.1
 // @description  Captures the shopping list from the Cameron family recipe site and shows it in a collapsible right-edge sidebar on Walmart and every Kroger-group banner (Kroger, Harris Teeter, Fred Meyer, Ralphs, …). Click an item to search for it in this tab (ctrl/cmd-click opens a new tab); the cart check strikes out what is already in the cart and flags short quantities.
 // @match        https://immaridel.com/*
 // @match        https://*.immaridel.com/*
-// @match        http://127.0.0.1:8137/*
+// @match        http://localhost/*
+// @match        http://127.0.0.1/*
 // @match        https://www.walmart.com/*
 // @match        https://www.kroger.com/*
 // @match        https://www.bakers.com/*
@@ -56,9 +57,9 @@
 (function () {
   "use strict";
 
-  const KEY = "recipeS…t.v1";
-  const UI_KEY = "recipeS…p.v1";
-  const isRecipeSite = /(^|\.)immaridel\.com$/.test(location.hostname) || location.hostname === "127.0.0.1";
+  const KEY = "recipes-shopping-list.v1";
+  const UI_KEY = "recipes-sl-collapsed.v1";
+  const isRecipeSite = /(^|\.)immaridel\.com$/.test(location.hostname) || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
   /* ---------------------------------------------------------- storage */
 
@@ -337,8 +338,8 @@
     const payload = load();
     if (!payload || !payload.items?.length) {
       body.innerHTML = `<h2>Grocery list <span class="rsl-spacer"></span></h2>
-        <div class="rsl-foot">Nothing captured yet. Open the Shopping List on the recipe site and press
-        “Send this list to the grocery userscript”.</div>`;
+        <div class="rsl-foot">Nothing captured yet. On the recipe site, open the Shopping List and press
+        the floating “Send this list to the grocery userscript” button at the bottom-left of the page.</div>`;
       return;
     }
     const cart = readCart() || [];
