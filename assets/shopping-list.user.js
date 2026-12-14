@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recipe Shopping List (grocery helper)
 // @namespace    https://immaridel.com/recipes
-// @version      1.1.2
+// @version      1.1.3
 // @description  Captures the shopping list from the Cameron family recipe site and shows it in a collapsible right-edge sidebar on Walmart and every Kroger-group banner (Kroger, Harris Teeter, Fred Meyer, Ralphs, …). Click an item to search for it in this tab (ctrl/cmd-click opens a new tab); the cart check strikes out what is already in the cart and flags short quantities.
 // @match        https://immaridel.com/*
 // @match        https://*.immaridel.com/*
@@ -165,6 +165,7 @@
     searchPath: "/search",
     searchParam: "query",
     cart: ['[data-test="lineItem"]', ".lineItem", "[data-line-item]", "#cart-line-items li"],
+    itemLink: "/pd/", // fallback row shape: <li> wrapping a product link
     cartUrl: "/cart/cart-summary",
   });
 
@@ -173,7 +174,9 @@
       name: "Walmart",
       searchPath: "/search",
       searchParam: "q",
-      cart: ["li[data-item-id]", "div[data-item-id]", '[data-item-type="primary"]', "#cart-items li"],
+      // Real cart lines are li[data-cart-item-id]; div[data-item-id] also
+      // matches recommendation tiles on search/cart pages → false strikethroughs.
+      cart: ["li[data-cart-item-id]", "li[data-item-id]", "#cart-items li"],
       cartUrl: "/cart",
     },
     "www.kroger.com": krogerLike("Kroger"),
@@ -219,8 +222,10 @@
 
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9\s/._-]/g, " ").replace(/\s+/g, " ").trim();
   const tokens = (s) => norm(s).split(" ").filter((w) => w && !STOP.has(w));
-  // Head noun: the last content word
-  const head = (s) => { const t = tokens(s); return t.length ? t[t.length - 1] : ""; };
+  // Head noun: the last content word, ignoring trailing size/pack tokens
+  // ("Brown Gravy Mix 0.87 oz Packet" → head "mix", not "packet").
+  const SIZE_WORD = /^(?:\d+(?:[./]\d+)?|fl ?oz|oz|ounce|ounces|lb|lbs|pound|pounds|ct|count|pack|packs|pk|packet|packets|pkg|packages|bottle|bottles|can|cans|box|boxes|bag|bags|jar|jars)$/;
+  const head = (s) => { const t = tokens(s); let i = t.length - 1; while (i > 0 && SIZE_WORD.test(t[i])) i--; return i >= 0 ? t[i] : ""; };
 
   function score(listName, cartTitle) {
     const a = new Set(tokens(listName));
@@ -265,17 +270,30 @@
 
   function readCart() {
     if (!store) return null;
+    // Only the cart page has real cart rows. On search/product/home pages the
+    // same product markup appears as tiles, which used to be misread as cart
+    // lines → random strikethroughs that cleared on refresh.
+    if (!location.pathname.startsWith(store.cartUrl)) return null;
     const nodes = [];
     for (const sel of store.cart) {
       const found = [...document.querySelectorAll(sel)].filter((el) => el.offsetParent !== null);
       if (found.length) { nodes.push(...found); break; }
+    }
+    if (!nodes.length && store.itemLink) {
+      // Kroger-family fallback: cart rows are <li>s wrapping a product link.
+      nodes.push(...[...document.querySelectorAll("li")].filter(
+        (el) => el.offsetParent !== null && el.querySelector(`a[href*="${store.itemLink}"]`)
+      ));
     }
     if (!nodes.length) return [];
     return nodes.map((el) => {
       const titleEl =
         el.querySelector('[data-hook="product-title"], .spark-text, a[aria-label], h2, h3, .product-title, [class*="title" i]');
       const qtyEl = el.querySelector('[data-hook="item-qty"], [class*="qty" i], [name*="quantity" i], select, input[type="number"]');
-      const qty = qtyEl ? parseFloat(qtyEl.value || qtyEl.textContent || "1") || 1 : 1;
+      // Stepper UIs expose no select/number input; fall back to the row text
+      // ("Quantity: 2") so multi-pack quantities are not undercounted.
+      const qty = qtyEl ? parseFloat(qtyEl.value || qtyEl.textContent || "1") || 1
+        : parseFloat((el.textContent || "").match(/quantity[^0-9]*(\d+(?:\.\d+)?)/i)?.[1] || "1");
       const title = (titleEl?.getAttribute("aria-label") || titleEl?.textContent || el.textContent || "").replace(/\s+/g, " ").trim();
       return { title, qty: Math.max(1, Math.round(qty)), el };
     });
