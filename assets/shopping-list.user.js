@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         Recipe Shopping List (grocery helper)
 // @namespace    https://immaridel.com/recipes
-// @version      1.1.4
+// @version      1.1.17
 // @description  Captures the shopping list from the Cameron family recipe site and shows it in a collapsible right-edge sidebar on Walmart and every Kroger-group banner (Kroger, Harris Teeter, Fred Meyer, Ralphs, …). Click an item to search for it in this tab (ctrl/cmd-click opens a new tab); the cart check strikes out what is already in the cart and flags short quantities.
 // @match        https://immaridel.com/*
 // @match        https://*.immaridel.com/*
+// @match        http://immaridel-s3-web.s3-website.us-east-2.amazonaws.com/*
 // @match        http://localhost/*
 // @match        http://127.0.0.1/*
 // @match        https://www.walmart.com/*
@@ -20,13 +21,11 @@
 // @match        https://www.frysfood.com/*
 // @match        https://www.harristeeter.com/*
 // @match        https://www.kingsoopers.com/*
-// @match        https://www.marianosfresh.com/*
+// @match        https://www.marianos.com/*
+// @match        https://www.metromarket.net/*
 // @match        https://www.picknsave.com/*
 // @match        https://www.qfc.com/*
 // @match        https://www.ralphs.com/*
-// @match        https://www.roundys.com/*
-// @match        https://www.royrogers.com/*
-// @match        https://www.smiths.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
@@ -35,8 +34,11 @@
 // ==/UserScript==
 
 /*
- * Installed from the Shopping List page (Site → Shopping List → the side dock:
- * Export to Tampermonkey). The recipe page writes the list into two places:
+ * Install: the Shopping List page shows a single button whenever Tampermonkey
+ * or this script is missing (it watches a beacon this script writes on load).
+ * After that everything is automatic.
+ *
+ * The recipe site writes the list into two places:
  *
  *   <script type="application/ld+json" id="sl-data">   merged JSON-LD
  *   <li class="sl-row" data-sl-name data-sl-need data-sl-unit
@@ -59,7 +61,13 @@
 
   const KEY = "recipes-shopping-list.v1";
   const UI_KEY = "recipes-sl-collapsed.v1";
-  const isRecipeSite = /(^|\.)immaridel\.com$/.test(location.hostname) || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  // The Shopping List page watches this (localStorage) to decide whether this
+  // script is installed and current; a plain page cannot detect Tampermonkey.
+  const BEACON_KEY = "recipes-sl-beacon.v1";
+  const VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "1.1.17";
+  const isRecipeSite = /(^|\.)immaridel\.com$/.test(location.hostname)
+    || /^immaridel-s3-web\.s3-website\.us-east-2\.amazonaws\.com$/.test(location.hostname)
+    || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
   /* ---------------------------------------------------------- storage */
 
@@ -115,47 +123,38 @@
     return payload;
   }
 
-  function addCaptureButton() {
-    if (document.getElementById("rsl-capture")) return;
-    if (!document.getElementById("sl-data") && !document.querySelector("[data-sl-name]")) return;
-    const b = document.createElement("button");
-    b.id = "rsl-capture";
-    b.type = "button";
-    b.textContent = "Send this list to the grocery userscript";
-    b.addEventListener("click", () => {
-      const p = captureFromPage();
-      b.textContent = p ? `Captured ${p.items.length} items.` : "Nothing to capture on this page.";
-      setTimeout(() => (b.textContent = "Send this list to the grocery userscript"), 2500);
+  /* ---------------------------------------------------------- sync */
+
+  function writeBeacon() {
+    try { localStorage.setItem(BEACON_KEY, JSON.stringify({ v: VERSION, t: Date.now() })); }
+    catch (e) { /* quota / private mode */ }
+  }
+
+  // The list re-syncs whenever the page re-renders it, so the store buttons
+  // on the recipe site are plain links: the store-page instance reads the
+  // list from GM storage, which is shared across sites.
+  let syncTimer = 0;
+  function queueSync() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(captureFromPage, 250);
+  }
+
+  function startSync() {
+    writeBeacon();
+    if (captureFromPage()) return; // the page already rendered the list
+    // The SPA renders the list after document-idle; retry until rows exist.
+    let tries = 0;
+    const t = setInterval(() => {
+      if (captureFromPage() || ++tries > 40) clearInterval(t);
+    }, 400);
+    new MutationObserver(() => {
+      if (document.querySelector("[data-sl-name]")) queueSync();
+    }).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) captureFromPage();
     });
-    document.body.appendChild(b);
-    positionCaptureButton();
   }
 
-  // The button floats just under the Nav Box (dock), so measure the dock and
-  // keep the button inside the viewport when the dock grows or resizes.
-  function positionCaptureButton() {
-    const b = document.getElementById("rsl-capture");
-    if (!b) return;
-    const dock = document.getElementById("sl-dock");
-    if (!dock) {
-      b.style.top = "";
-      b.style.bottom = "";
-      return;
-    }
-    let top = dock.getBoundingClientRect().bottom + 10;
-    const max = window.innerHeight - b.offsetHeight - 8;
-    if (top > max) top = Math.max(8, max);
-    b.style.top = Math.round(top) + "px";
-    b.style.bottom = "auto";
-  }
-
-  function watchDock() {
-    const dock = document.getElementById("sl-dock");
-    if (dock && !dock.__rslRO) {
-      dock.__rslRO = true;
-      new ResizeObserver(() => requestAnimationFrame(positionCaptureButton)).observe(dock);
-    }
-  }
   /* ------------------------------------------------------------- stores */
 
   // Every Kroger Corporate banner runs the same platform: /search?query=… and
@@ -165,8 +164,10 @@
     name,
     searchPath: "/search",
     searchParam: "query",
-    cart: ['[data-test="lineItem"]', ".lineItem", "[data-line-item]", "#cart-line-items li"],
-    itemLink: "/pd/", // fallback row shape: <li> wrapping a product link
+    // 2025 platform redesign: rows are li[data-qa="cart-page-list-item-N"]
+    // with class CartListItem; the old data-test="lineItem" hooks are gone.
+    cart: ['[data-qa^="cart-page-list-item"]', '[class*="CartListItem" i]', '[data-test="lineItem"]', ".lineItem", "[data-line-item]", "#cart-line-items li"],
+    itemLink: "/p/", // fallback row shape: <li> wrapping a product link
     cartUrl: "/cart",
   });
 
@@ -177,7 +178,10 @@
       searchParam: "q",
       // Real cart lines are li[data-cart-item-id]; div[data-item-id] also
       // matches recommendation tiles on search/cart pages → false strikethroughs.
-      cart: ["li[data-cart-item-id]", "li[data-item-id]", "#cart-items li"],
+      // The quantity stepper is an independent row anchor: it catches lines
+      // that no longer carry data-cart-item-id (the stepper never renders in
+      // a "Save for later" tile, so those stay ignored).
+      cart: ["li[data-cart-item-id]", "[data-testid*='quantity-stepper' i]", "li[data-item-id]", "#cart-items li"],
       cartUrl: "/cart",
     },
     "www.kroger.com": krogerLike("Kroger"),
@@ -192,13 +196,13 @@
     "www.frysfood.com": krogerLike("Frys"),
     "www.harristeeter.com": krogerLike("Harris Teeter"),
     "www.kingsoopers.com": krogerLike("King Soopers"),
-    "www.marianosfresh.com": krogerLike("Mariano's Fresh"),
+    "www.marianos.com": krogerLike("Mariano's"),
+    "www.metromarket.net": krogerLike("Metro Market"),
     "www.picknsave.com": krogerLike("Pick n Save"),
     "www.qfc.com": krogerLike("QFC"),
     "www.ralphs.com": krogerLike("Ralphs"),
-    "www.roundys.com": krogerLike("Roundy's"),
-    "www.royrogers.com": krogerLike("Roy Rogers"),
-    "www.smiths.com": krogerLike("Smith's"),
+    // Food Lion (foodlion.com) is intentionally absent: different API,
+    // cart matching TBD. The dock button opens the site regardless.
   };
 
   const store = STORES[location.hostname];
@@ -221,54 +225,37 @@
     "large", "fresh", "whole", "organic", "natural", "boneless", "skinless", "unsalted", "salted",
   ]);
 
+  // Brands seen in this site's recipes plus common US labels and store-brand
+  // markers. Stripped from both sides before scoring so a store-brand swap
+  // still matches ("Rosina Italian style frozen meatballs" ≡ "Harris Teeter
+  // Store Brand Italian Style Frozen Meatballs"). Conservative: no food words.
+  const BRANDS = new Set([
+    "mccormick", "rosina", "del", "monte", "veg-all", "hidden", "valley",
+    "campbell", "progresso", "oscar", "mayer", "hillshire", "farm", "swanson",
+    "pillsbury", "old", "el", "paso", "nestle", "lipton", "kraft", "jimmy",
+    "dean", "giant", "betty", "crocker", "heinz", "hormel", "tyson",
+    "kellogg", "mills", "idahoan", "ocean", "spray", "knorr", "sargento",
+    "tillamook", "cabot", "lunchable", "barilla", "ronzoni", "signature",
+    "kroger", "harris", "teeter", "walmart", "publix", "safeway", "meijer",
+    "albertsons", "wegmans", "lion", "aldi", "winco", "heb", "dierbergs",
+    "dillons", "meyer", "store", "brand", "great", "value",
+  ]);
+
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9\s/._-]/g, " ").replace(/\s+/g, " ").trim();
   const tokens = (s) => norm(s).split(" ").filter((w) => w && !STOP.has(w));
-  // Head noun: the last content word, ignoring trailing size/pack tokens
-  // ("Brown Gravy Mix 0.87 oz Packet" → head "gravy", not "packet").
-  const SIZE_WORD = /^(?:\d+(?:[./]\d+)?|fl ?oz|oz|ounce|ounces|lb|lbs|pound|pounds|ct|count|pack|packs|pk|packet|packets|pkg|packages|bottle|bottles|can|cans|box|boxes|bag|bags|jar|jars)$/;
-  // Form words trailing the head noun ("Seasoning Mix", "Gravy Mix") describe
-  // the product shape, not a size — strip them too so "Beef Stew Seasoning"
-  // and "Beef Stew Seasoning Mix" share a head noun.
-  const FORM_WORD = /^(?:mix|mixes)$/;
-  const head = (s) => { const t = tokens(s); let i = t.length - 1; while (i > 0 && (SIZE_WORD.test(t[i]) || FORM_WORD.test(t[i]))) i--; return i >= 0 ? t[i] : ""; };
 
   function score(listName, cartTitle) {
-    const a = new Set(tokens(listName));
-    const b = new Set(tokens(cartTitle));
+    // "McCormicks Beef Stew seasoning" vs "McCormick Classic Beef Stew Seasoning
+    // Mix": a trailing "s" on one side only must not count against us.
+    const tok = (t) => (t.length > 3 && t.endsWith("s") ? t.slice(0, -1) : t);
+    const strip = (s) => tokens(s).map(tok).filter((w) => w && !BRANDS.has(w));
+    let a = new Set(strip(listName));
+    if (!a.size) a = new Set(tokens(listName).map(tok)); // brand-only item
+    const b = new Set(strip(cartTitle));
     if (!a.size || !b.size) return 0;
     let hits = 0;
     for (const w of a) if (b.has(w)) hits++;
-    let s = hits / Math.min(a.size, b.size);
-    if (head(listName) === head(cartTitle)) s += 0.5;
-    return s;
-  }
-
-  // Pack size of a shelf item, in ounces where it can be worked out.
-  const OZ = { oz: 1, "fl oz": 1, lb: 16, lbs: 16, pound: 16, pounds: 16, g: 0.035274, kg: 35.274, ml: 0.033814, l: 33.814, qt: 32, pt: 16, gal: 128 };
-  function sizeOz(text) {
-    const t = norm(text);
-    let best = 0;
-    const rx = /(\d+(?:\.\d+)?)\s*(fl oz|oz|lbs?|pounds?|kg|g|ml|l|qt|pt|gal)\b/g;
-    let m;
-    while ((m = rx.exec(t))) {
-      const v = parseFloat(m[1]) * (OZ[m[2]] || 0);
-      if (v > best) best = v;
-    }
-    const ct = t.match(/(\d+)\s*(?:ct|count|pack|pk)\b/);
-    if (ct && !best) best = parseFloat(ct[1]); // count-based: treat as units
-    return best;
-  }
-
-  // What the recipe needs, in ounces (or plain count when unit is "").
-  function needOz(item) {
-    const unit = norm(item.unit);
-    if (!unit) {
-      const n = parseFloat(String(item.need || "").match(/\d+(\.\d+)?/)?.[0] || "0");
-      return { need: n, unit: "" };
-    }
-    const factor = OZ[unit] || 1; // the site stores oz/lb/g/kg/ml/l/pt/qt/gal
-    const n = parseFloat(String(item.need || "").match(/[\d.]+/)?.[0] || "0");
-    return { need: n * (unit === "count" ? 1 : factor), unit };
+    return hits / Math.min(a.size, b.size);
   }
 
   /* ------------------------------------------------------------ cart read */
@@ -294,36 +281,57 @@
     return nodes.map((el) => {
       const titleEl =
         el.querySelector('[data-hook="product-title"], .spark-text, a[aria-label], h2, h3, .product-title, [class*="title" i]');
-      const qtyEl = el.querySelector('[data-hook="item-qty"], [class*="qty" i], [name*="quantity" i], select, input[type="number"]');
+      // The redesigned Kroger/HT cart keeps the count in an <input> inside a
+      // wrapper whose data-testid also contains "quantity" — a single
+      // querySelector list returns the wrapper first (document order) and its
+      // value/text hold no digit, so try input-only selectors first.
+      const qtyEl = el.querySelector('input[data-testid*="quantity" i], input[class*="QuantityStepper" i], input[data-hook="item-qty"]')
+        || el.querySelector('[data-hook="item-qty"], [class*="qty" i], [name*="quantity" i], [aria-label*="qty" i], [data-test*="qty" i], [data-testid*="qty" i], [data-test*="quantity" i], [data-testid*="quantity" i], select, input[type="number"], input[type="text"]');
       // Numeric-first chain: the qty element's value, then the first number in
-      // its text, then the row text ("Quantity: 2"). A matched element with no
-      // number (stepper wrappers, icon-only spans) must fall through to the
-      // row text instead of silently defaulting to 1.
+      // its text, then the row text ("Quantity: 2" / "Qty: 2"). A matched
+      // element with no number (stepper wrappers, icon-only spans) must fall
+      // through to the row text instead of silently defaulting to 1.
       const num = (s) => { const m = String(s ?? "").match(/\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : 0; };
-      const qty = num(qtyEl?.value) || num(qtyEl?.textContent)
-        || num((el.textContent || "").match(/quantity[^0-9]*(\d+(?:\.\d+)?)/i)?.[0]) || 1;
+      let qty = num(qtyEl?.value);
+      let src = qty ? "input" : "";
+      if (!qty) { qty = num(qtyEl?.textContent); if (qty) src = "qtyel-text"; }
+      if (!qty) { qty = num((el.textContent || "").match(/(?:quantity|qty)[^0-9]*(\d+(?:\.\d+)?)/i)?.[0]); if (qty) src = "row-text"; }
+      if (!qty) src = "default";
       const title = (titleEl?.getAttribute("aria-label") || titleEl?.textContent || el.textContent || "").replace(/\s+/g, " ").trim();
-      return { title, qty: Math.max(1, Math.round(qty)), el };
+      return { title, qty: Math.max(1, Math.round(qty)), src, el };
     });
   }
 
   /* ------------------------------------------------------------- compare */
 
-  // matched  → in the cart in the right amount (strike it out)
-  // short    → the item is there but the quantity is not enough (amber)
+  // Count-based check. Pack sizes in titles rarely line up with the recipe's
+  // weight math (two 15-oz cans never "cover" 30 oz once a single can reads
+  // as 15), so measurement is display-only and the check counts units:
+  // want = how many packages the list says to buy (the "N ×" parts of the buy
+  // hint), have = cart units of every row that matches. matched → strike it
+  // out; short → there but not enough (amber).
+  function wantCount(item) {
+    let packs = 0;
+    const rx = /(\d+(?:\.\d+)?)\s*×/g;
+    let m;
+    while ((m = rx.exec(String(item.buy || "")))) packs += Math.ceil(parseFloat(m[1]));
+    if (packs) return packs;
+    if (!norm(item.unit)) {
+      // Count items ("2 cans"): need is a plain count.
+      const n = parseFloat(String(item.need || "").match(/\d+(?:\.\d+)?/)?.[0]);
+      if (n > 0) return Math.ceil(n);
+    }
+    return 1; // no pack guidance: any quantity in the cart strikes it off
+  }
+
   function compare(list, cart) {
     return list.map((item) => {
-      const { need } = needOz(item);
-      let best = null;
-      let bestScore = 0;
-      for (const c of cart) {
-        const s = score(item.name, c.title);
-        if (s > bestScore) { bestScore = s; best = c; }
-      }
-      if (!best || bestScore < 1.0) return { item, status: "missing", cart: null };
-      const have = sizeOz(best.title) * best.qty || best.qty;
-      if (!need || have + 1e-6 >= need) return { item, status: "matched", cart: best, have };
-      return { item, status: "short", cart: best, have, short: need - have };
+      const want = wantCount(item);
+      let have = 0;
+      for (const c of cart) if (score(item.name, c.title) >= 1.0) have += c.qty;
+      if (!have) return { item, status: "missing" };
+      if (have >= want) return { item, status: "matched", have };
+      return { item, status: "short", have, short: want - have };
     });
   }
 
@@ -362,11 +370,6 @@
 .rsl-short{background:#fff8e6}
 .rsl-short .rsl-flag{color:#9a6700}
 .rsl-foot{padding:.5rem .8rem;border-top:1px solid #ddd;color:#555;font-size:.78rem}
-#rsl-capture{position:fixed;right:.75rem;bottom:1rem;z-index:39;padding:.5rem .85rem;
-  border:1px solid currentColor;border-radius:8px;background:var(--surface);color:var(--accent);
-  font:inherit;font-size:.85rem;cursor:pointer;animation:dock-pulse 2.8s ease-in-out infinite}
-#rsl-capture:hover{background:var(--hover)}
-@media print{#rsl-capture{display:none!important}}
 `;
 
   function injectCss() {
@@ -392,8 +395,8 @@
     const payload = load();
     if (!payload || !payload.items?.length) {
       body.innerHTML = `<h2>Grocery list <span class="rsl-spacer"></span></h2>
-        <div class="rsl-foot">Nothing captured yet. On the recipe site, open the Shopping List and press
-        the floating “Send this list to the grocery userscript” button under the Nav Box.</div>`;
+        <div class="rsl-foot">Nothing captured yet. On the recipe site, open the Shopping List page —
+        the list syncs automatically.</div>`;
       return;
     }
     const cart = readCart() || [];
@@ -469,18 +472,7 @@
 
   if (isRecipeSite) {
     injectCss();
-    addCaptureButton();
-    watchDock();
-    window.addEventListener("resize", positionCaptureButton);
-    new MutationObserver(() => {
-      if (!document.getElementById("sl-data") && !document.querySelector("[data-sl-name]")) {
-        document.getElementById("rsl-capture")?.remove();
-        return;
-      }
-      addCaptureButton();
-      watchDock();
-      positionCaptureButton();
-    }).observe(document.body, { childList: true, subtree: true });
+    startSync();
   } else if (store) {
     mountPanel();
   }
@@ -497,14 +489,91 @@
     GM_registerMenuCommand("Script status", () => {
       const p = load();
       const ver = typeof GM_info !== "undefined" && GM_info.script ? GM_info.script.version : "?";
+      let beacon = "absent";
+      try {
+        const b = JSON.parse(localStorage.getItem(BEACON_KEY) || "null");
+        if (b && b.v === ver) beacon = "current";
+        else if (b) beacon = "stale (" + b.v + ")";
+      } catch (e) { /* ignore */ }
       alert(
         "Recipe Shopping List v" + ver + "\n"
         + "page: " + location.href + "\n"
         + "recipe site: " + (isRecipeSite ? "yes" : "no") + "\n"
         + "store sidebar: " + (store ? store.name : "no") + "\n"
-        + "capture button: " + (document.getElementById("rsl-capture") ? "yes" : "not on this page") + "\n"
+        + "beacon: " + beacon + "\n"
         + "saved list: " + (p ? p.items.length + " items" : "none")
       );
+    });
+    // Diagnostic for "the cart check reads the wrong quantity / misses an
+    // item": dumps every cart row as the script sees it (qty + where the
+    // number came from + title) plus, per unmatched list item, the best
+    // cart row and score. Copied to the clipboard when GM_setClipboard
+    // exists, so it can be pasted back instead of retyped.
+    GM_registerMenuCommand("Cart diagnostic", () => {
+      const L = ["page " + location.href];
+      if (!store) L.push("no store sidebar on this page");
+      for (const [i, sel] of (store?.cart || []).entries()) {
+        const n = [...document.querySelectorAll(sel)].filter((el) => el.offsetParent !== null).length;
+        if (n) L.push("selector[" + i + "] " + sel + ": " + n + " visible rows");
+      }
+      const cart = readCart();
+      const p = load();
+      if (!cart) L.push("readCart: null (not on " + (store ? store.cartUrl : "?") + "?)");
+      else {
+        L.push("cart rows: " + cart.length);
+        for (const c of cart.slice(0, 30)) L.push("  qty=" + c.qty + " (" + c.src + ") | " + c.title.slice(0, 70));
+        if (p) {
+          for (const r of compare(p.items, cart)) {
+            if (r.status === "matched") continue;
+            let best = 0;
+            let bt = "";
+            for (const c of cart) {
+              const s = score(r.item.name, c.title);
+              if (s > best) { best = s; bt = c.title.slice(0, 70); }
+            }
+            L.push("  " + r.status + " " + r.item.name + " best=" + best.toFixed(2) + " | " + bt);
+          }
+        }
+      }
+      // DOM probe: what does this cart actually look like? Runs even when
+      // rows were found, so title/qty parsing can be checked against real
+      // markup too.
+      const probe = (sel) => { try { return document.querySelectorAll(sel).length; } catch (e) { return "ERR"; } };
+      L.push("probe: li=" + probe("li") + " tr=" + probe("tr") + " role=listitem=" + probe("[role='listitem']")
+        + " iframe=" + probe("iframe")
+        + " pd-link=" + probe("a[href*='/pd/']") + " product-link=" + probe("a[href*='product' i]"));
+      const tally = {};
+      for (const el of document.querySelectorAll("[data-test],[data-testid]")) {
+        const v = (el.getAttribute("data-test") || el.getAttribute("data-testid") || "?").slice(0, 40);
+        tally[v] = (tally[v] || 0) + 1;
+      }
+      const top = Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, 25);
+      L.push("data-test: " + (top.map(([k, n]) => k + "=" + n).join(", ") || "none"));
+      // Prefer cart-specific hooks over generic product links: footer nav links
+      // also contain "product" in their href and are never cart rows.
+      const cands = [
+        '[data-test*="cart-page" i]',
+        '[data-testid*="cart-page-item" i]',
+        '[data-testid*="cart" i]',
+        '[class*="QuantityStepper" i]',
+        'a[href*="/pd/"]',
+        "a[href*='product' i]:not([class*='footer' i])",
+      ];
+      let row = null, from = "none";
+      for (const c of cands) {
+        const e = document.querySelector(c);
+        if (e) { from = c; row = e.closest("li, tr, [role='listitem']") || e; break; }
+      }
+      if (row) {
+        L.push("row-candidate (" + from + ") <" + row.tagName.toLowerCase() + " class=" + String(row.className).slice(0, 50) + ">: "
+          + row.outerHTML.replace(/\s+/g, " ").slice(0, 900));
+      } else {
+        L.push("skeleton: " + [...document.body.children].slice(0, 15).map((c) => c.tagName.toLowerCase() + (c.id ? "#" + c.id : "")).join(" "));
+      }
+      const txt = L.join("\n");
+      const copied = typeof GM_setClipboard === "function";
+      if (copied) GM_setClipboard(txt);
+      alert("Cart diagnostic" + (copied ? " copied to clipboard — paste it back.\n\n" : ":\n\n") + txt);
     });
     GM_registerMenuCommand("Clear the saved grocery list", clearSaved);
   }

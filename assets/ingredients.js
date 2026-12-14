@@ -49,6 +49,7 @@ function pluralWord(w) {
 }
 function singularWord(w) {
   if (/es$/i.test(w) && /(ch|sh|ss|x|z|s)es$/i.test(w)) return w.slice(0, -2);
+  if (/^cloves$/i.test(w)) return "clove"; // -ves plurals here end in -ve, not -f
   if (/ves$/i.test(w)) return w.slice(0, -3) + "f";
   if (/s$/i.test(w) && !/ss$/i.test(w) && w.length > 3) return w.slice(0, -1);
   return w;
@@ -290,6 +291,7 @@ const ALIAS_GROUPS = [
   ["brown sugar", "packed brown sugar", "light brown sugar",
     "packed light brown sugar", "dark brown sugar"],
   ["all purpose flour", "flour", "white flour"],
+  ["baking potato", "baked potato"],
   ["milk", "whole milk"],
   ["olive oil", "extra virgin olive oil"],
   ["butter", "unsalted butter"],

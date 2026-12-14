@@ -998,7 +998,13 @@ main { min-width: 0; }
 /* merged list underneath */
 .sl-merged { margin-top: 1.7rem; }
 .sl-merged-head h2 { margin: 0 0 0.2rem; font-size: 1.15rem; }
-.sl-rows { list-style: none; margin: 0.7rem 0 0; padding: 0; display: grid; gap: 0.2rem; }
+.sl-page { max-width: 62rem; }
+.sl-cols { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-top: 0.7rem; align-items: start; }
+.sl-col { min-width: 0; }
+.sl-col-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.35rem; }
+.sl-col-head h3 { margin: 0; font-size: 0.98rem; }
+.sl-col-clear { font-size: 0.72rem; padding: 0.25rem 0.5rem; white-space: nowrap; }
+.sl-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
 .sl-row {
   display: flex;
   flex-wrap: wrap;
@@ -1015,7 +1021,16 @@ main { min-width: 0; }
 .sl-row-mixed { font-size: 0.8rem; color: var(--muted); }
 .sl-row-buy { font-size: 0.82rem; font-weight: 650; color: var(--accent); }
 .sl-row-left { font-style: italic; font-weight: 400; color: var(--muted); }
-.sl-row-src { flex: 1 1 100%; font-size: 0.74rem; color: var(--muted); }
+.sl-row-bars { display: inline-flex; gap: 2px; align-self: stretch; flex: 0 0 auto; }
+.sl-bar { width: 4px; border-radius: 2px; }
+.sl-card-bars { display: inline-flex; gap: 2px; margin-right: 0.45rem; vertical-align: -0.1em; }
+.sl-card-bars .sl-bar { height: 1em; }
+.sl-b0 { background: #d97706; }
+.sl-b1 { background: #059669; }
+.sl-b2 { background: #2563eb; }
+.sl-b3 { background: #dc2626; }
+.sl-b4 { background: #7c3aed; }
+.sl-b5 { background: #0891b2; }
 .sl-row-del {
   border: none;
   background: none;
@@ -1049,29 +1064,6 @@ main { min-width: 0; }
 .sl-dock-title { margin: 0.15rem 0.15rem 0.4rem; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
 .sl-dock-sec { padding: 0.3rem 0; border-top: 1px solid var(--border); }
 .sl-dock-sec:first-of-type { border-top: 0; }
-.sl-acc {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  width: 100%;
-  padding: 0.4rem 0.3rem;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--fg);
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 650;
-  text-align: left;
-  cursor: pointer;
-}
-.sl-acc:hover { background: var(--hover); }
-.sl-acc .chev { margin-left: auto; color: var(--muted); transition: transform 0.2s ease; }
-.sl-acc[aria-expanded="true"] .chev { transform: rotate(180deg); }
-.sl-acc-body { margin-top: 0.35rem; padding: 0 0.15rem; font-size: 0.84rem; }
-.tm-steps { padding-left: 1.3rem; margin: 0.4rem 0; }
-.tm-steps li { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0.4rem 0; }
-.tm-steps .sl-btn { white-space: nowrap; }
 .sl-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.35rem 0; }
 .sl-btn {
   padding: 0.4rem 0.7rem;
@@ -1085,13 +1077,29 @@ main { min-width: 0; }
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
+.sl-btn-ic { vertical-align: -2px; margin-right: 0.35em; }
+/* Single install button: red pulse until Tampermonkey is in place, then amber
+   for the grocery script itself. Fixed colors — readable under every palette. */
+.sl-install { width: 100%; margin: 0.15rem 0 0.5rem; font-weight: 600; }
+.sl-install-tm {
+  background: var(--error);
+  border-color: var(--error);
+  color: #fff;
+  animation: sl-install-pulse 1.5s ease-in-out infinite;
+}
+.sl-install-script { background: #b45309; border-color: #b45309; color: #fff; }
+@keyframes sl-install-pulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.45); }
+}
 .sl-btn:hover { background: var(--hover); }
 .sl-btn:disabled { opacity: 0.55; cursor: progress; }
 .sl-danger { color: var(--error); }
 .sl-danger:hover { border-color: var(--error); }
-.sl-store-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.35rem 0; }
-.sl-store-pick select {
+.sl-zip-row { display: flex; gap: 0.4rem; margin: 0.35rem 0.15rem; }
+.sl-zip-row input {
   flex: 1;
+  min-width: 0;
   padding: 0.35rem 0.45rem;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -1100,6 +1108,8 @@ main { min-width: 0; }
   font: inherit;
   font-size: 0.8rem;
 }
+.sl-store-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; margin: 0.35rem 0.15rem; }
+.sl-store-grid .sl-btn { width: 100%; padding: 0.4rem 0.35rem; text-align: center; }
 .sl-dock-msg { min-height: 1.1em; margin: 0.4rem 0.15rem 0; font-size: 0.76rem; color: var(--muted); }
 .sl-dock-msg.sl-msg-err { color: var(--error); }
 
@@ -1333,7 +1343,7 @@ body:has(#sl-dock) .prose { padding-right: min(18.5rem, 30vw); }
 @media print {
   .topbar, #sidebar, #backdrop, #search-scrim, .skip-link, #cookie-banner, .fav-mark, .list-mark,
   #sl-dock, .sl-card-tools, .modal-backdrop, #lightbox, .batch-group,
-  .sl-row-del, .sl-restore { display: none !important; }
+  .sl-row-del, .sl-restore, .sl-row-bars, .sl-card-bars, .sl-col-clear { display: none !important; }
   .layout { grid-template-columns: 1fr; }
   .prose { max-width: none; padding: 0; }
 }
