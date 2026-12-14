@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recipe Shopping List (grocery helper)
 // @namespace    https://immaridel.com/recipes
-// @version      1.1.7
+// @version      1.1.8
 // @description  Captures the shopping list from the Cameron family recipe site and shows it in a collapsible right-edge sidebar on Walmart and every Kroger-group banner (Kroger, Harris Teeter, Fred Meyer, Ralphs, …). Click an item to search for it in this tab (ctrl/cmd-click opens a new tab); the cart check strikes out what is already in the cart and flags short quantities.
 // @match        https://immaridel.com/*
 // @match        https://*.immaridel.com/*
@@ -527,6 +527,28 @@
             L.push("  " + r.status + " " + r.item.name + " best=" + best.toFixed(2) + " | " + bt);
           }
         }
+      }
+      // DOM probe: what does this cart actually look like? Runs even when
+      // rows were found, so title/qty parsing can be checked against real
+      // markup too.
+      const probe = (sel) => { try { return document.querySelectorAll(sel).length; } catch (e) { return "ERR"; } };
+      L.push("probe: li=" + probe("li") + " tr=" + probe("tr") + " role=listitem=" + probe("[role='listitem']")
+        + " iframe=" + probe("iframe")
+        + " pd-link=" + probe("a[href*='/pd/']") + " product-link=" + probe("a[href*='product' i]"));
+      const tally = {};
+      for (const el of document.querySelectorAll("[data-test],[data-testid]")) {
+        const v = (el.getAttribute("data-test") || el.getAttribute("data-testid") || "?").slice(0, 40);
+        tally[v] = (tally[v] || 0) + 1;
+      }
+      const top = Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, 15);
+      L.push("data-test: " + (top.map(([k, n]) => k + "=" + n).join(", ") || "none"));
+      const link = document.querySelector("a[href*='/pd/'], a[href*='product' i]");
+      if (link) {
+        let row = link.closest("li, tr, [role='listitem']");
+        if (!row) { row = link; for (let i = 0; i < 3 && row.parentElement && row.parentElement !== document.body; i++) row = row.parentElement; }
+        L.push("row-candidate: " + row.outerHTML.replace(/\s+/g, " ").slice(0, 900));
+      } else {
+        L.push("skeleton: " + [...document.body.children].slice(0, 15).map((c) => c.tagName.toLowerCase() + (c.id ? "#" + c.id : "")).join(" "));
       }
       const txt = L.join("\n");
       const copied = typeof GM_setClipboard === "function";
