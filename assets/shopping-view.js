@@ -11,14 +11,35 @@ import {
   tampermonkeyHtml,
   loadApiSettings,
   saveApiSettings,
-  settingsFormHtml,
-  walmartCartUrl,
-  walmartLookupItems,
-  walmartHomeUrl,
 } from "./shopping-export.js";
 
 const DOCK_KEY = "recipes-sl-dock";
 const REMOVED_KEY = "recipes-sl-removed";
+
+// Store websites the userscript attaches its cart-check sidebar to. Mirrors
+// the STORES table in assets/shopping-list.user.js (Food 4 Less has two
+// hosts; one link). Each button opens the store home with the saved ZIP.
+const STORE_LINKS = [
+  ["Walmart", "www.walmart.com"],
+  ["Kroger", "www.kroger.com"],
+  ["Bakers", "www.bakers.com"],
+  ["City Market", "www.citymarket.com"],
+  ["Dierbergs", "www.dierbergs.com"],
+  ["Dillons", "www.dillons.com"],
+  ["Food 4 Less", "www.food4less.com"],
+  ["Foods Co", "www.foodsco.com"],
+  ["Fred Meyer", "www.fredmeyer.com"],
+  ["Frys", "www.frysfood.com"],
+  ["Harris Teeter", "www.harristeeter.com"],
+  ["King Soopers", "www.kingsoopers.com"],
+  ["Mariano's Fresh", "www.marianosfresh.com"],
+  ["Pick n Save", "www.picknsave.com"],
+  ["QFC", "www.qfc.com"],
+  ["Ralphs", "www.ralphs.com"],
+  ["Roundy's", "www.roundys.com"],
+  ["Roy Rogers", "www.royrogers.com"],
+  ["Smith's", "www.smiths.com"],
+];
 
 // Ingredient keys the shopper individually removed from the merged list.
 let removed = null;
@@ -253,19 +274,23 @@ function dockHtml() {
         </div>
       </div>
       <div class="sl-dock-sec">
-        <button class="sl-acc" type="button" aria-expanded="false" data-acc="tm">Export to Tampermonkey</button>
+        <button class="sl-acc" type="button" aria-expanded="false" data-acc="tm">Tampermonkey Script</button>
         <div class="sl-acc-body" data-body="tm" hidden></div>
       </div>
       <div class="sl-dock-sec">
-        <button class="sl-acc" type="button" aria-expanded="false" data-acc="walmart">Export to Walmart.com</button>
-        <div class="sl-acc-body" data-body="walmart" hidden></div>
+        <div class="sl-zip-row">
+          <input type="text" inputmode="numeric" data-sl-zip value="${esc(loadApiSettings().zip)}" placeholder="ZIP code" aria-label="ZIP code">
+          <button type="button" class="sl-btn" data-sl-zip-save>Save</button>
+        </div>
       </div>
       <div class="sl-dock-sec">
-        <button class="sl-acc" type="button" aria-expanded="false" data-acc="settings">Store settings</button>
-        <div class="sl-acc-body" data-body="settings" hidden></div>
+        <h3>Stores</h3>
+        <div class="sl-store-grid">
+          ${STORE_LINKS.map(([n, h]) => `<button type="button" class="sl-btn" data-store="${h}">${esc(n)}</button>`).join("")}
+        </div>
       </div>
       <div class="sl-dock-sec">
-        <button type="button" class="sl-btn sl-danger" data-x="clear">Clear list</button>
+        <button type="button" class="sl-btn sl-danger" data-x="clear">Clear Shopping List</button>
       </div>
       <p class="sl-dock-msg" role="status"></p>
     </div>`;
@@ -330,10 +355,10 @@ function wireDock() {
     const x = e.target.closest("[data-x]");
     if (x) return runExport(x.dataset.x);
 
-    const st = e.target.closest("[data-st-save]");
-    if (st) return saveSettings(st);
-    const wm = e.target.closest("[data-wm]");
-    if (wm) return storeHandoff(wm.dataset.wm);
+    const zs = e.target.closest("[data-sl-zip-save]");
+    if (zs) return saveZip();
+    const st = e.target.closest("[data-store]");
+    if (st) return openStore(st.dataset.store);
   });
 }
 
@@ -344,30 +369,7 @@ function toggleAcc(name, btn) {
   body.hidden = !on;
   btn.setAttribute("aria-expanded", String(on));
   if (!on) return;
-  const s = loadApiSettings();
   if (name === "tm") body.innerHTML = tampermonkeyHtml();
-  else if (name === "settings") body.innerHTML = settingsFormHtml(s);
-  else if (name === "walmart")
-    body.innerHTML = `<label class="sl-store-pick">ZIP
-        <input type="text" inputmode="numeric" data-wm-zip value="${esc(s.zip || "")}" placeholder="ZIP for your store"></label>
-      <div class="sl-btns">
-        <button type="button" class="sl-btn" data-wm="links">Open Walmart list</button>
-        <button type="button" class="sl-btn" data-wm="cart"${s.walmartKey ? "" : " disabled"}>Add to cart</button>
-      </div>`;
-}
-
-function saveSettings(btn) {
-  const v = (id) => dock.querySelector(`#${id}`)?.value ?? "";
-  const s = {
-    zip: v("st-zip"),
-    walmartKey: v("st-wmkey"),
-    walmartProxy: v("st-wmproxy"),
-  };
-  const ok = saveApiSettings(s);
-  const state = dock.querySelector("[data-st-state]");
-  if (state) state.textContent = ok ? "saved in this browser" : "could not save (storage blocked)";
-  msg(ok ? "Store settings saved." : "Store settings could not be saved.", !ok);
-  btn.disabled = false;
 }
 
 async function runExport(kind) {
@@ -389,37 +391,15 @@ async function runExport(kind) {
 
 /* ------------------------------------------------------ store flows */
 
-function storeZip(s) {
-  const typed = dock.querySelector("[data-wm-zip]")?.value.trim();
-  return typed || s.zip || "";
+function saveZip() {
+  const input = dock.querySelector("[data-sl-zip]");
+  const zip = String(input?.value || "").replace(/[^\d-]/g, "").slice(0, 10);
+  const ok = saveApiSettings({ zip });
+  if (ok && input) input.value = zip;
+  msg(ok ? "ZIP saved." : "ZIP could not be saved (storage blocked).", !ok);
 }
 
-async function storeHandoff(kind) {
-  if (!model?.rows.length) return msg("The list is empty.", true);
-  const s = loadApiSettings();
-  const zip = storeZip(s);
-  if (kind === "links" || !s.walmartKey) {
-    window.open(walmartHomeUrl(zip), "_blank", "noopener");
-    return;
-  }
-  btn_busy(true);
-  msg("Looking items up at Walmart…");
-  try {
-    const items = await walmartLookupItems(model.rows, s);
-    if (!items.length) {
-      window.open(walmartHomeUrl(zip), "_blank", "noopener");
-      return;
-    }
-    const url = walmartCartUrl(items);
-    window.open(url, "_blank", "noopener");
-    msg(`${items.length} of ${model.rows.length} items handed to Walmart's cart URL.`);
-  } catch (err) {
-    msg(`Walmart lookup failed: ${err.message}`, true);
-  } finally {
-    btn_busy(false);
-  }
-}
-
-function btn_busy(on) {
-  dock?.querySelectorAll("[data-wm]").forEach((b) => (b.disabled = on));
+function openStore(host) {
+  const zip = loadApiSettings().zip;
+  window.open(`https://${host}/${zip ? `?zip=${encodeURIComponent(zip)}` : ""}`, "_blank", "noopener");
 }

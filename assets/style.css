@@ -1089,9 +1089,10 @@ main { min-width: 0; }
 .sl-btn:disabled { opacity: 0.55; cursor: progress; }
 .sl-danger { color: var(--error); }
 .sl-danger:hover { border-color: var(--error); }
-.sl-store-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.35rem 0; }
-.sl-store-pick select {
+.sl-zip-row { display: flex; gap: 0.4rem; margin: 0.35rem 0.15rem; }
+.sl-zip-row input {
   flex: 1;
+  min-width: 0;
   padding: 0.35rem 0.45rem;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -1100,6 +1101,8 @@ main { min-width: 0; }
   font: inherit;
   font-size: 0.8rem;
 }
+.sl-store-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; margin: 0.35rem 0.15rem; }
+.sl-store-grid .sl-btn { width: 100%; padding: 0.4rem 0.35rem; text-align: center; }
 .sl-dock-msg { min-height: 1.1em; margin: 0.4rem 0.15rem 0; font-size: 0.76rem; color: var(--muted); }
 .sl-dock-msg.sl-msg-err { color: var(--error); }
 
