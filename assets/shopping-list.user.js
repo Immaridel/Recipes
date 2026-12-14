@@ -1,14 +1,31 @@
 // ==UserScript==
 // @name         Recipe Shopping List (grocery helper)
 // @namespace    https://immaridel.com/recipes
-// @version      1.0.0
-// @description  Captures the shopping list from the Cameron family recipe site and uses it on Walmart, Kroger and Harris Teeter: a floating panel you can click to search, plus a cart check that strikes out what is already in the cart and flags short quantities.
+// @version      1.1.0
+// @description  Captures the shopping list from the Cameron family recipe site and shows it in a collapsible right-edge sidebar on Walmart and every Kroger-group banner (Kroger, Harris Teeter, Fred Meyer, Ralphs, …). Click an item to search for it in this tab (ctrl/cmd-click opens a new tab); the cart check strikes out what is already in the cart and flags short quantities.
 // @match        https://immaridel.com/*
 // @match        https://*.immaridel.com/*
 // @match        http://127.0.0.1:8137/*
 // @match        https://www.walmart.com/*
 // @match        https://www.kroger.com/*
+// @match        https://www.bakers.com/*
+// @match        https://www.citymarket.com/*
+// @match        https://www.dierbergs.com/*
+// @match        https://www.dillons.com/*
+// @match        https://www.food4less.com/*
+// @match        https://www.food4lessonline.com/*
+// @match        https://www.foodsco.com/*
+// @match        https://www.fredmeyer.com/*
+// @match        https://www.frysfood.com/*
 // @match        https://www.harristeeter.com/*
+// @match        https://www.kingsoopers.com/*
+// @match        https://www.marianosfresh.com/*
+// @match        https://www.picknsave.com/*
+// @match        https://www.qfc.com/*
+// @match        https://www.ralphs.com/*
+// @match        https://www.roundys.com/*
+// @match        https://www.royrogers.com/*
+// @match        https://www.smiths.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
@@ -28,6 +45,9 @@
  * localStorage — is shared by every site the script runs on. localStorage is
  * per origin, so it only ever holds the copy for the page it was read from.
  *
+ * On store pages the list lives in a collapsible right-edge sidebar. Click an
+ * item to search for it in this tab; ctrl/cmd-click opens a new tab.
+ *
  * Store selectors below are best-effort: shop front-ends change without
  * notice, so each lookup has several candidates and a text-based fallback.
  * When a cart cannot be read the panel says so instead of guessing.
@@ -37,6 +57,7 @@
   "use strict";
 
   const KEY = "recipeS…t.v1";
+  const UI_KEY = "recipeS…p.v1";
   const isRecipeSite = /(^|\.)immaridel\.com$/.test(location.hostname) || location.hostname === "127.0.0.1";
 
   /* ---------------------------------------------------------- storage */
@@ -61,7 +82,19 @@
     }
   }
 
-  /* ------------------------------------------------------ capture */
+  // Sidebar collapse state (UI only, never part of the captured list).
+  const loadCollapsed = () => {
+    try { return (hasGM ? GM_getValue(UI_KEY, "0") : localStorage.getItem(UI_KEY)) === "1"; }
+    catch (e) { return false; }
+  };
+  const saveCollapsed = (on) => {
+    try {
+      if (hasGM) GM_setValue(UI_KEY, on ? "1" : "0");
+      else localStorage.setItem(UI_KEY, on ? "1" : "0");
+    } catch (e) { /* ignore */ }
+  };
+
+  /* ---------------------------------------------------------- capture */
 
   // Read the merged list out of the page the site renders.
   function captureFromPage() {
@@ -99,42 +132,59 @@
     });
     document.body.appendChild(b);
   }
+  /* ------------------------------------------------------------- stores */
 
-  /* ------------------------------------------------------ store config */
+  // Every Kroger Corporate banner runs the same platform: /search?query=… and
+  // a cart at /cart/cart-summary. Walmart is its own thing (?q=…).
+  const krogerLike = (name) => ({
+    name,
+    searchPath: "/search",
+    searchParam: "query",
+    cart: ['[data-test="lineItem"]', ".lineItem", "[data-line-item]", "#cart-line-items li"],
+    cartUrl: "/cart/cart-summary",
+  });
 
   const STORES = {
     "www.walmart.com": {
       name: "Walmart",
-      search: ['input[name="q"]', "#search-input", 'input[aria-label*="search" i]', 'input[type="search"]'],
-      form: ['form[action*="/search"]', "form"],
+      searchPath: "/search",
+      searchParam: "q",
       cart: ["li[data-item-id]", "div[data-item-id]", '[data-item-type="primary"]', "#cart-items li"],
       cartUrl: "/cart",
     },
-    "www.kroger.com": {
-      name: "Kroger",
-      search: ["#keywords", 'input[name="keywords"]', 'input[aria-label*="search" i]', 'input[type="search"]'],
-      form: ['form[action*="/c/"]', 'form[action*="search"]', "form"],
-      cart: ['[data-test="lineItem"]', ".lineItem", "[data-line-item]", "#cart-line-items li"],
-      cartUrl: "/cart/cart-summary",
-    },
-    "www.harristeeter.com": {
-      name: "Harris Teeter",
-      search: ['input[name="searchTerm"]', "#search-text", 'input[aria-label*="search" i]', 'input[type="search"]'],
-      form: ['form[action*="search"]', "form"],
-      cart: [".cart-item", '[data-testid*="line" i]', ".basket-item", "#cart li"],
-      cartUrl: "/cart",
-    },
+    "www.kroger.com": krogerLike("Kroger"),
+    "www.bakers.com": krogerLike("Bakers"),
+    "www.citymarket.com": krogerLike("City Market"),
+    "www.dierbergs.com": krogerLike("Dierbergs"),
+    "www.dillons.com": krogerLike("Dillons"),
+    "www.food4less.com": krogerLike("Food 4 Less"),
+    "www.food4lessonline.com": krogerLike("Food 4 Less"),
+    "www.foodsco.com": krogerLike("Foods Co"),
+    "www.fredmeyer.com": krogerLike("Fred Meyer"),
+    "www.frysfood.com": krogerLike("Frys"),
+    "www.harristeeter.com": krogerLike("Harris Teeter"),
+    "www.kingsoopers.com": krogerLike("King Soopers"),
+    "www.marianosfresh.com": krogerLike("Mariano's Fresh"),
+    "www.picknsave.com": krogerLike("Pick n Save"),
+    "www.qfc.com": krogerLike("QFC"),
+    "www.ralphs.com": krogerLike("Ralphs"),
+    "www.roundys.com": krogerLike("Roundy's"),
+    "www.royrogers.com": krogerLike("Roy Rogers"),
+    "www.smiths.com": krogerLike("Smith's"),
   };
 
   const store = STORES[location.hostname];
 
-  const first = (selectors, root = document) => {
-    for (const sel of selectors) {
-      const el = root.querySelector(sel);
-      if (el && el.offsetParent !== null) return el;
-    }
-    return null;
-  };
+  // URL-based search, so one click handler serves both this-tab and new-tab.
+  function searchUrl(cfg, text) {
+    return `https://${location.hostname}${cfg.searchPath}?${cfg.searchParam}=${encodeURIComponent(text)}`;
+  }
+
+  function openSearch(text, newTab) {
+    const url = searchUrl(store, text);
+    if (newTab) window.open(url, "_blank", "noopener");
+    else location.assign(url);
+  }
 
   /* ------------------------------------------------ text matching helpers */
 
@@ -144,15 +194,9 @@
   ]);
 
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9\s/._-]/g, " ").replace(/\s+/g, " ").trim();
-
   const tokens = (s) => norm(s).split(" ").filter((w) => w && !STOP.has(w));
-
-  // Head noun: the last content word, which is what the recipes and the
-  // shelves agree on ("tomato sauce" → sauce, "garlic cloves" → cloves).
-  const head = (s) => {
-    const t = tokens(s);
-    return t.length ? t[t.length - 1] : "";
-  };
+  // Head noun: the last content word
+  const head = (s) => { const t = tokens(s); return t.length ? t[t.length - 1] : ""; };
 
   function score(listName, cartTitle) {
     const a = new Set(tokens(listName));
@@ -183,7 +227,6 @@
 
   // What the recipe needs, in ounces (or plain count when unit is "").
   function needOz(item) {
-    const src = `${item.buy || ""} ${item.need || ""}`;
     const unit = norm(item.unit);
     if (!unit) {
       const n = parseFloat(String(item.need || "").match(/\d+(\.\d+)?/)?.[0] || "0");
@@ -237,32 +280,39 @@
   /* ------------------------------------------------------------- panel */
 
   const CSS = `
-#rsl-panel{position:fixed;right:14px;bottom:14px;z-index:99998;width:min(24rem,calc(100vw - 28px));
-  max-height:min(70vh,34rem);display:flex;flex-direction:column;background:#fff;color:#111;
-  border:1px solid #bbb;border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.25);
-  font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+#rsl-panel{position:fixed;right:0;bottom:0;z-index:2147483000;width:min(22rem,100vw);
+  max-height:85vh;display:flex;flex-direction:column;background:#fff;color:#111;
+  border:1px solid #bbb;border-right:none;border-radius:12px 0 0 12px;
+  box-shadow:-10px 4px 30px rgba(0,0,0,.22);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;
+  transition:transform .22s ease}
+#rsl-panel.sl-collapsed{transform:translateX(100%)}
+#rsl-arrow{position:absolute;left:-2rem;bottom:1rem;width:2rem;height:2.6rem;padding:0;
+  border:1px solid #bbb;border-right:none;border-radius:8px 0 0 8px;background:#fff;color:#333;
+  font-size:.9rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  box-shadow:-6px 3px 14px rgba(0,0,0,.15)}
+#rsl-arrow:hover{background:#f2f2f2}
+#rsl-body{display:flex;flex-direction:column;min-height:0}
 #rsl-panel h2{margin:0;padding:.6rem .8rem;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;
   color:#555;border-bottom:1px solid #ddd;display:flex;gap:.5rem;align-items:center}
-#rsl-panel h2 b{color:#111}
-#rsl-panel .rsl-spacer{flex:1}
-#rsl-panel button{font:inherit;border:1px solid #bbb;background:#f2f2f2;color:#111;border-radius:7px;
-  padding:.25rem .5rem;cursor:pointer}
-#rsl-panel ol{list-style:none;margin:0;padding:.35rem .5rem;overflow:auto}
-#rsl-panel li{display:flex;gap:.5rem;align-items:baseline;padding:.4rem .35rem;border-bottom:1px solid #eee}
-#rsl-panel .rsl-name{flex:1;cursor:pointer;text-decoration:underline dotted}
-.rsl-matched .rsl-name,.rsl-matched .rsl-need{text-decoration:line-through;color:#7a7a7a}
-.rsl-matched{opacity:.75}
-.rsl-short .rsl-name{color:#8a5300}
-.rsl-short .rsl-flag{color:#8a5300;font-weight:700}
-.rsl-matched .rsl-flag{color:#2e7d32}
-.rsl-need{font-variant-numeric:tabular-nums;color:#333;font-size:.85rem}
-.rsl-flag{font-size:.75rem;font-weight:700}
-#rsl-panel .rsl-foot{padding:.45rem .8rem;border-top:1px solid #ddd;color:#555;font-size:.75rem}
-#rsl-tab{position:fixed;right:0;bottom:14px;z-index:99998;padding:.5rem .7rem;border:1px solid #bbb;
-  border-right:0;border-radius:10px 0 0 10px;background:#fff;color:#111;cursor:pointer;font:600 13px system-ui,sans-serif}
+#rsl-panel h2 b{color:#111;letter-spacing:0}
+.rsl-spacer{flex:1}
+#rsl-panel h2 button{border:1px solid #bbb;border-radius:6px;background:#fff;font:inherit;
+  font-size:.72rem;padding:.15rem .5rem;cursor:pointer;text-transform:none;letter-spacing:0}
+#rsl-panel h2 button:hover{background:#f2f2f2}
+#rsl-panel ol{list-style:none;margin:0;padding:.2rem 0;overflow:auto}
+#rsl-panel li{display:flex;gap:.5rem;align-items:baseline;padding:.35rem .8rem;border-bottom:1px solid #eee;cursor:pointer}
+#rsl-panel li:last-child{border-bottom:none}
+#rsl-panel li:hover{background:#f6f8fa}
+.rsl-name{flex:1}
+#rsl-panel li:hover .rsl-name{text-decoration:underline}
+.rsl-need{color:#666;font-size:.85em;white-space:nowrap}
+.rsl-flag{font-size:.75em;white-space:nowrap}
+.rsl-matched .rsl-name{text-decoration:line-through;color:#777}
+.rsl-matched .rsl-flag{color:#1a7f37}
+.rsl-short{background:#fff8e6}
+.rsl-short .rsl-flag{color:#9a6700}
+.rsl-foot{padding:.5rem .8rem;border-top:1px solid #ddd;color:#555;font-size:.78rem}
 `;
-
-  let open = true;
 
   function injectCss() {
     if (document.getElementById("rsl-css")) return;
@@ -270,89 +320,6 @@
     s.id = "rsl-css";
     s.textContent = CSS;
     document.head.appendChild(s);
-  }
-
-  function typeIntoSearch(text) {
-    const input = first(store.search);
-    if (!input) { flash("No search box found on this page."); return false; }
-    input.focus();
-    input.value = text;
-    for (const type of ["input", "change"]) {
-      input.dispatchEvent(new Event(type, { bubbles: true }));
-      input.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: " " }));
-    }
-    return input;
-  }
-
-  function searchFor(item, submit) {
-    const input = typeIntoSearch(item.name);
-    if (!input || !submit) return;
-    const form = first(store.form, input.closest("form") ? input.closest("form").parentElement : document);
-    if (form && form.contains(input)) form.requestSubmit ? form.requestSubmit() : form.submit();
-    else input.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
-  }
-
-  let flashTimer = 0;
-  function flash(text) {
-    const foot = document.querySelector("#rsl-panel .rsl-foot");
-    if (!foot) return;
-    foot.textContent = text;
-    clearTimeout(flashTimer);
-    flashTimer = setTimeout(() => render(), 3500);
-  }
-
-  function render() {
-    const payload = load();
-    const panel = document.getElementById("rsl-panel");
-    if (!panel) return;
-    if (!payload || !payload.items?.length) {
-      panel.innerHTML = `<h2>Grocery list <span class="rsl-spacer"></span></h2>
-        <div class="rsl-foot">Nothing captured yet. Open the Shopping List on the recipe site and press
-        “Send this list to the grocery userscript”.</div>`;
-      return;
-    }
-    const cart = readCart() || [];
-    const rows = compare(payload.items, cart);
-    const done = rows.filter((r) => r.status === "matched").length;
-    panel.innerHTML =
-      `<h2>Grocery list <b>${done}/${rows.length}</b><span class="rsl-spacer"></span>
-         <button type="button" data-rsl="cart">Check cart</button>
-         <button type="button" data-rsl="close">Hide</button></h2>
-       <ol>${rows
-         .map((r, i) => {
-           const flag =
-             r.status === "matched" ? '<span class="rsl-flag">in cart</span>'
-             : r.status === "short" ? `<span class="rsl-flag">short ${fmt(r.short)}</span>`
-             : "";
-           const need = r.item.buy || [r.item.need, r.item.unit].filter(Boolean).join(" ");
-           return `<li class="rsl-${r.status}" data-i="${i}">
-             <span class="rsl-name" title="Type “${esc(r.item.name)}” into the search box">${esc(r.item.name)}</span>
-             <span class="rsl-need">${esc(need)}</span>${flag}
-             <button type="button" data-search="${i}" title="Search this item">⌕</button>
-           </li>`;
-         })
-         .join("")}</ol>
-       <div class="rsl-foot">${cart.length ? `Cart: ${cart.length} line${cart.length === 1 ? "" : "s"} read.` : "Cart not read (open the cart, then Check cart)."} Captured ${when(payload.at)}${hasGM ? "" : " — GM storage unavailable, list is this-site only."}</div>`;
-
-    panel.querySelectorAll("[data-search]").forEach((b) =>
-      b.addEventListener("click", () => {
-        const it = payload.items[+b.dataset.search];
-        searchFor(it, true);
-      })
-    );
-    panel.querySelectorAll("[data-i] .rsl-name").forEach((sp) =>
-      sp.addEventListener("click", () => {
-        const it = payload.items[+sp.closest("li").dataset.i];
-        typeIntoSearch(it.name);
-        flash(`Typed “${it.name}” into the search box — press Enter to search.`);
-      })
-    );
-    panel.querySelector('[data-rsl="cart"]')?.addEventListener("click", render);
-    panel.querySelector('[data-rsl="close"]')?.addEventListener("click", () => {
-      open = false;
-      panel.hidden = true;
-      showTab();
-    });
   }
 
   const fmt = (n) => (n >= 10 ? String(Math.round(n)) : String(Math.round(n * 4) / 4));
@@ -364,68 +331,100 @@
     return hrs < 48 ? `${hrs} h ago` : new Date(ms).toLocaleDateString();
   };
 
-  function showTab() {
-    let tab = document.getElementById("rsl-tab");
-    if (!tab) {
-      tab = document.createElement("button");
-      tab.id = "rsl-tab";
-      tab.type = "button";
-      tab.textContent = "Grocery list";
-      tab.addEventListener("click", () => {
-        open = true;
-        const p = document.getElementById("rsl-panel");
-        if (p) p.hidden = false;
-        tab.remove();
-        render();
-      });
-      document.body.appendChild(tab);
+  function render() {
+    const body = document.getElementById("rsl-body");
+    if (!body) return;
+    const payload = load();
+    if (!payload || !payload.items?.length) {
+      body.innerHTML = `<h2>Grocery list <span class="rsl-spacer"></span></h2>
+        <div class="rsl-foot">Nothing captured yet. Open the Shopping List on the recipe site and press
+        “Send this list to the grocery userscript”.</div>`;
+      return;
     }
-    return tab;
+    const cart = readCart() || [];
+    const rows = compare(payload.items, cart);
+    const done = rows.filter((r) => r.status === "matched").length;
+    body.innerHTML =
+      `<h2>Grocery list <b>${done}/${rows.length}</b><span class="rsl-spacer"></span>
+         <button type="button" data-rsl="cart">Check cart</button></h2>
+       <ol>${rows
+         .map((r, i) => {
+           const flag =
+             r.status === "matched" ? '<span class="rsl-flag">in cart</span>'
+             : r.status === "short" ? `<span class="rsl-flag">short ${fmt(r.short)}</span>`
+             : "";
+           const need = r.item.buy || [r.item.need, r.item.unit].filter(Boolean).join(" ");
+           return `<li class="rsl-${r.status}" data-i="${i}"
+             title="Search ${esc(store.name)} for this item. Ctrl/cmd-click opens a new tab.">
+             <span class="rsl-name">${esc(r.item.name)}</span>
+             <span class="rsl-need">${esc(need)}</span>${flag}
+           </li>`;
+         })
+         .join("")}</ol>
+       <div class="rsl-foot">${cart.length ? `Cart: ${cart.length} line${cart.length === 1 ? "" : "s"} read.` : "Cart not read (open the cart, then Check cart)."} Captured ${when(payload.at)}${hasGM ? "" : " — GM storage unavailable, list is this-site only."}</div>`;
+
+    body.querySelectorAll("[data-i]").forEach((li) =>
+      li.addEventListener("click", (e) => {
+        const it = payload.items[+li.dataset.i];
+        openSearch(it.name, e.ctrlKey || e.metaKey);
+      })
+    );
+    body.querySelector('[data-rsl="cart"]')?.addEventListener("click", render);
+  }
+
+  /* -------------------------------------------------------------- boot */
+
+  function toggleSidebar() {
+    const panel = document.getElementById("rsl-panel");
+    if (!panel) return mountPanel();
+    const collapsed = panel.classList.toggle("sl-collapsed");
+    saveCollapsed(collapsed);
+    const arrow = panel.querySelector("#rsl-arrow");
+    if (arrow) {
+      arrow.textContent = collapsed ? "◀" : "▶";
+      arrow.title = collapsed ? "Show grocery list" : "Hide grocery list";
+      arrow.setAttribute("aria-expanded", String(!collapsed));
+    }
+    if (!collapsed) render();
+  }
+
+  function clearSaved() {
+    if (hasGM) GM_setValue(KEY, "");
+    try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
+    if (document.getElementById("rsl-panel")) render();
   }
 
   function mountPanel() {
     injectCss();
-    if (!document.getElementById("rsl-panel")) {
-      const p = document.createElement("section");
-      p.id = "rsl-panel";
-      p.setAttribute("aria-label", "Shopping list from the recipe site");
-      document.body.appendChild(p);
-    }
-    if (open) {
-      render();
-      document.getElementById("rsl-tab")?.remove();
-    } else {
-      showTab();
-    }
-    // The cart is rendered late on these sites; re-check it a few times while
-    // you shop so the strikethrough keeps up.
+    if (document.getElementById("rsl-panel")) return;
+    const collapsed = loadCollapsed();
+    const panel = document.createElement("div");
+    panel.id = "rsl-panel";
+    if (collapsed) panel.classList.add("sl-collapsed");
+    panel.innerHTML =
+      `<button type="button" id="rsl-arrow" aria-expanded="${!collapsed}"
+         title="${collapsed ? "Show grocery list" : "Hide grocery list"}">${collapsed ? "◀" : "▶"}</button>
+       <div id="rsl-body"></div>`;
+    document.body.appendChild(panel);
+    panel.querySelector("#rsl-arrow").addEventListener("click", toggleSidebar);
+    render();
     clearTimeout(mountPanel.t);
-    mountPanel.t = setTimeout(() => open && render(), 4000);
+    mountPanel.t = setTimeout(render, 4000); // cart may load after first paint
   }
-
-  /* ------------------------------------------------------------ boot */
 
   if (isRecipeSite) {
     addCaptureButton();
-    const obs = new MutationObserver(() => {
-      if (!document.getElementById("rsl-capture")) addCaptureButton();
-    });
-    obs.observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(() => addCaptureButton())
+      .observe(document.body, { childList: true, subtree: true });
   } else if (store) {
     mountPanel();
   }
 
-  if (typeof GM_registerMenuCommand === "function") {
-    GM_registerMenuCommand("Capture the list on this page", () => {
-      const p = captureFromPage();
-      if (!p) alert("This page has no shopping list on it. Open the recipe site’s Shopping List page.");
-      else alert(`Captured ${p.items.length} items.`);
-    });
-    GM_registerMenuCommand("Show the grocery list panel", () => { open = true; mountPanel(); });
-    GM_registerMenuCommand("Clear the captured list", () => {
-      if (hasGM) GM_setValue(KEY, "");
-      try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
-      render();
-    });
+  if (hasGM) {
+    if (isRecipeSite)
+      GM_registerMenuCommand("Capture the list on this page", () => captureFromPage());
+    if (store)
+      GM_registerMenuCommand("Show / hide grocery sidebar", toggleSidebar);
+    GM_registerMenuCommand("Clear the saved grocery list", clearSaved);
   }
 })();

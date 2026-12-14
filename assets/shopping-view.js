@@ -9,18 +9,12 @@ import {
   exportPlain,
   exportJsonLd,
   tampermonkeyHtml,
-  scriptFileText,
-  downloadText,
   loadApiSettings,
   saveApiSettings,
   settingsFormHtml,
   walmartCartUrl,
   walmartLookupItems,
-  krogerLocations,
-  krogerProducts,
-  pickCheapest,
-  buildStorePage,
-  openStorePage,
+  walmartHomeUrl,
 } from "./shopping-export.js";
 
 const DOCK_KEY = "recipes-sl-dock";
@@ -165,6 +159,12 @@ function refreshMerged() {
     } at their batch sizes. Package advice uses the can, jar or box sizes the recipes name.</p>`;
   if (rows) rows.innerHTML = model.rows.map(rowHtml).join("");
 
+  // keep each card's batch label in sync with its own Batch Size control
+  for (const it of ctx.items) {
+    const span = cards.get(it.path)?.el.querySelector(".sl-card-batch");
+    if (span) span.textContent = it.batch === 1 ? "as written" : `batch ${fmtBatch(it.batch)}×`;
+  }
+
   const data = document.getElementById("sl-data");
   if (data) data.textContent = JSON.stringify(toJsonLd(model, model.meta)).replace(/<\//g, "<\\/");
   return model;
@@ -220,10 +220,6 @@ function dockHtml() {
       <div class="sl-dock-sec">
         <button class="sl-acc" type="button" aria-expanded="false" data-acc="walmart">Export to Walmart.com</button>
         <div class="sl-acc-body" data-body="walmart" hidden></div>
-      </div>
-      <div class="sl-dock-sec">
-        <button class="sl-acc" type="button" aria-expanded="false" data-acc="kroger">Export to Kroger.com</button>
-        <div class="sl-acc-body" data-body="kroger" hidden></div>
       </div>
       <div class="sl-dock-sec">
         <button class="sl-acc" type="button" aria-expanded="false" data-acc="settings">Store settings</button>
@@ -297,16 +293,8 @@ function wireDock() {
 
     const st = e.target.closest("[data-st-save]");
     if (st) return saveSettings(st);
-    const find = e.target.closest("[data-kr-find]");
-    if (find) return krogerFindStore(find);
-    const match = e.target.closest("[data-kr-match]");
-    if (match) return krogerMatch(match);
     const wm = e.target.closest("[data-wm]");
     if (wm) return storeHandoff(wm.dataset.wm);
-    const tm = e.target.closest("[data-tm-save]");
-    if (tm) return saveUserscript(tm);
-    const ext = e.target.closest("[data-tm-ext]");
-    if (ext) window.open(ext.dataset.href, "_blank", "noopener");
   });
 }
 
@@ -321,28 +309,12 @@ function toggleAcc(name, btn) {
   if (name === "tm") body.innerHTML = tampermonkeyHtml();
   else if (name === "settings") body.innerHTML = settingsFormHtml(s);
   else if (name === "walmart")
-    body.innerHTML = `<div class="sl-btns">
+    body.innerHTML = `<label class="sl-store-pick">ZIP
+        <input type="text" inputmode="numeric" data-wm-zip value="${esc(s.zip || "")}" placeholder="ZIP for your store"></label>
+      <div class="sl-btns">
         <button type="button" class="sl-btn" data-wm="links">Open Walmart list</button>
         <button type="button" class="sl-btn" data-wm="cart"${s.walmartKey ? "" : " disabled"}>Add to cart</button>
-      </div>
-      <p class="sl-note">Walmart fills a cart from a URL of numeric item ids
-        (<code>/sc/cart/addToCart?items=id_qty&amp;storeId=…</code>). Those ids only come from the
-        Walmart Open API, which needs a developer key${
-          s.walmartKey ? "" : ", so this button is off and the list opens as product searches"
-        }. The cheapest size found per item wins.</p>`;
-  else if (name === "kroger")
-    body.innerHTML = `<div class="sl-btns">
-        <button type="button" class="sl-btn" data-wm="kroger-links">Open Kroger list</button>
-        <button type="button" class="sl-btn" data-kr-find${s.krogerToken && s.zip ? "" : " disabled"}>Find my store</button>
-        <button type="button" class="sl-btn" data-kr-match${s.locationId ? "" : " disabled"}>Match products</button>
-      </div>
-      <div data-kr-out></div>
-      <p class="sl-note">Kroger's Locations and Products APIs need a developer
-        Bearer token${s.krogerProxy ? " through your proxy" : " and send no CORS header, so a proxy is needed in a browser"}.
-        With them the list resolves your store (banner included — near Asheville that is
-        Harris&nbsp;Teeter) and links the cheapest product at that store. Putting items in the
-        cart additionally needs your own Kroger sign-in token, which this page cannot hold;
-        pick your store on Kroger and add from the links, or use the userscript.</p>`;
+      </div>`;
 }
 
 function saveSettings(btn) {
@@ -351,10 +323,6 @@ function saveSettings(btn) {
     zip: v("st-zip"),
     walmartKey: v("st-wmkey"),
     walmartProxy: v("st-wmproxy"),
-    krogerToken: v("st-krtoken"),
-    krogerProxy: v("st-krproxy"),
-    locationId: loadApiSettings().locationId,
-    banner: loadApiSettings().banner,
   };
   const ok = saveApiSettings(s);
   const state = dock.querySelector("[data-st-state]");
@@ -380,38 +348,30 @@ async function runExport(kind) {
   }
 }
 
-async function saveUserscript(btn) {
-  try {
-    const text = await scriptFileText();
-    downloadText("shopping-list.user.js", text, "text/javascript");
-    msg("Script saved — open Tampermonkey → Add new script and paste it in.");
-  } catch {
-    msg("Could not load assets/shopping-list.user.js.", true);
-  }
-}
-
 /* ------------------------------------------------------ store flows */
+
+function storeZip(s) {
+  const typed = dock.querySelector("[data-wm-zip]")?.value.trim();
+  return typed || s.zip || "";
+}
 
 async function storeHandoff(kind) {
   if (!model?.rows.length) return msg("The list is empty.", true);
   const s = loadApiSettings();
-  if (kind === "kroger-links") {
-    openStorePage(buildStorePage(model, model.rows, s, "kroger"));
-    return msg("Opened the Kroger-group list in a new tab — pick your store there.", true);
-  }
+  const zip = storeZip(s);
   if (kind === "links" || !s.walmartKey) {
-    openStorePage(buildStorePage(model, model.rows, s, "walmart"));
-    return msg("Opened the Walmart list in a new tab.");
+    window.open(walmartHomeUrl(zip), "_blank", "noopener");
+    return;
   }
   btn_busy(true);
   msg("Looking items up at Walmart…");
   try {
     const items = await walmartLookupItems(model.rows, s);
     if (!items.length) {
-      openStorePage(buildStorePage(model, model.rows, s, "walmart"));
-      return msg("Walmart returned no matching items; opened searches instead.", true);
+      window.open(walmartHomeUrl(zip), "_blank", "noopener");
+      return;
     }
-    const url = walmartCartUrl(items, s.locationId && /^\d+$/.test(s.locationId) ? s.locationId : "");
+    const url = walmartCartUrl(items);
     window.open(url, "_blank", "noopener");
     msg(`${items.length} of ${model.rows.length} items handed to Walmart's cart URL.`);
   } catch (err) {
@@ -421,59 +381,6 @@ async function storeHandoff(kind) {
   }
 }
 
-// Kroger: ZIP → store (banner) → per-item product search, cheapest first.
-async function krogerFindStore(btn) {
-  const s = loadApiSettings();
-  if (!s.krogerToken || !s.zip) return msg("Needs a Kroger token and a ZIP in Store settings.", true);
-  msg("Finding stores near you…");
-  try {
-    const locs = await krogerLocations(s.zip, s);
-    const out = dock.querySelector("[data-kr-out]");
-    if (!out) return;
-    if (!locs.length) {
-      out.innerHTML = `<p class="sl-note">No Kroger-group store near ${esc(s.zip)}.</p>`;
-      return msg("No stores found for that ZIP.", true);
-    }
-    out.innerHTML = `<label class="sl-store-pick">Store
-        <select data-kr-store>${locs
-          .map(
-            (l) =>
-              `<option value="${esc(l.id)}"${l.id === s.locationId ? " selected" : ""}>${esc(
-                `${l.banner} — ${l.address}${l.distance ? ` (${l.distance} mi)` : ""}`,
-              )}</option>`,
-          )
-          .join("")}</select></label>`;
-    msg(`${locs.length} stores; pick one, then Match products.`);
-  } catch (err) {
-    msg(`Kroger locations failed: ${err.message}`, true);
-  }
-}
-
-async function krogerMatch() {
-  const s = loadApiSettings();
-  const sel = dock.querySelector("[data-kr-store]");
-  if (sel?.value) {
-    s.locationId = sel.value;
-    const label = sel.options[sel.selectedIndex]?.textContent.split(" — ")[0] || "";
-    s.banner = label;
-    saveApiSettings(s);
-  }
-  if (!s.locationId) return msg("Pick a store first.", true);
-  msg("Matching products at your store…");
-  const rows = [];
-  try {
-    for (const row of model.rows.slice(0, 30)) {
-      const found = await krogerProducts(row.name, s.locationId, s);
-      rows.push({ ...row, product: pickCheapest(found) });
-    }
-    openStorePage(buildStorePage(model, rows, s, "kroger"));
-    const hit = rows.filter((r) => r.product).length;
-    msg(`${hit} of ${rows.length} matched at ${s.banner || "your store"}; list opened in a new tab.`, hit === 0);
-  } catch (err) {
-    msg(`Kroger products failed: ${err.message}`, true);
-  }
-}
-
 function btn_busy(on) {
-  dock?.querySelectorAll("[data-wm],[data-kr-find],[data-kr-match]").forEach((b) => (b.disabled = on));
+  dock?.querySelectorAll("[data-wm]").forEach((b) => (b.disabled = on));
 }
