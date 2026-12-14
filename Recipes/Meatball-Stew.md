@@ -6,10 +6,10 @@ Card written on the "Recipe for ____ / Serves ____ / from the kitchen of ____" t
 
 ## Ingredients
 
-- (1) 1.25 oz Packet of McCormicks Beef Stew seasoning
+- (1) 1.5 oz Packet of McCormicks Beef Stew seasoning
 - (2) 15 oz cans diced potatoes
-- (1) 15 oz can of sliced carrots
-- (1) 15 oz can of peas and carrots
+- (1) 14.5 oz can of sliced carrots
+- (1) 14.5 oz can of peas and carrots
 - Rosina Italian style frozen meatballs
 - (2) 0.87 oz Packets of Brown gravy mix
 
