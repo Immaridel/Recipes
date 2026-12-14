@@ -7,7 +7,6 @@ import { createIngredientSections } from "./ingredient-dom.js";
 import { aggregate, toJsonLd, fmtBatch } from "./shopping.js";
 import {
   exportPlain,
-  exportJsonLd,
   tampermonkeyHtml,
   loadApiSettings,
   saveApiSettings,
@@ -35,7 +34,6 @@ const STORE_LINKS = [
   ["Harris Teeter", "www.harristeeter.com"],
   ["King Soopers", "www.kingsoopers.com"],
   ["Mariano's", "www.marianos.com"],
-  ["Mariano's Fresh", "www.marianosfresh.com"],
   ["Metro Market", "www.metromarket.net"],
   ["Pick n Save", "www.picknsave.com"],
   ["QFC", "www.qfc.com"],
@@ -67,7 +65,13 @@ let dock = null;
 let model = null;
 let cards = new Map(); // path -> { el, ctrl }
 let mqNarrow = null;
+let clearArmTimer = null;
 let pageWired = false;
+
+function disarmClear(btn) {
+  delete btn.dataset.armed;
+  btn.textContent = "Clear Shopping List";
+}
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot", "'": "#39" }[c]}`);
@@ -268,13 +272,6 @@ function dockHtml() {
     <div class="sl-dock-body" id="sl-dock-body">
       <h2 class="sl-dock-title">Shopping List</h2>
       <div class="sl-dock-sec">
-        <h3>Export to File</h3>
-        <div class="sl-btns">
-          <button type="button" class="sl-btn" data-x="plain">Plain Text</button>
-          <button type="button" class="sl-btn" data-x="jsonld">JSON-LD</button>
-        </div>
-      </div>
-      <div class="sl-dock-sec">
         <button class="sl-acc" type="button" aria-expanded="false" data-acc="tm">Tampermonkey Script</button>
         <div class="sl-acc-body" data-body="tm" hidden></div>
       </div>
@@ -291,7 +288,10 @@ function dockHtml() {
         </div>
       </div>
       <div class="sl-dock-sec">
-        <button type="button" class="sl-btn sl-danger" data-x="clear">Clear Shopping List</button>
+        <div class="sl-btns">
+          <button type="button" class="sl-btn sl-danger" data-x="clear">Clear Shopping List</button>
+          <button type="button" class="sl-btn" data-x="plain"><svg class="sl-btn-ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7" rx="1"/></svg>Printable List</button>
+        </div>
       </div>
       <p class="sl-dock-msg" role="status"></p>
     </div>`;
@@ -379,14 +379,18 @@ async function runExport(kind) {
     exportPlain(model, model.meta);
     return msg("Plain text downloaded.");
   }
-  if (kind === "jsonld") {
-    exportJsonLd(model, model.meta);
-    return msg("JSON-LD downloaded.");
-  }
   if (kind === "clear") {
-    if (!window.confirm("Remove every recipe from the shopping list?")) return;
-    ctx.onClear();
-    return;
+    const btn = dock.querySelector("[data-x='clear']");
+    if (btn && btn.dataset.armed) {
+      disarmClear(btn);
+      ctx.onClear();
+      return;
+    }
+    if (!btn) return;
+    btn.dataset.armed = "1";
+    btn.textContent = "Click again to clear";
+    clearTimeout(clearArmTimer);
+    clearArmTimer = setTimeout(() => disarmClear(btn), 4000);
   }
 }
 

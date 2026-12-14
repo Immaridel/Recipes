@@ -3,7 +3,7 @@
 // The store ZIP saved on the Shopping List page stays in this browser's
 // localStorage; nothing is sent anywhere.
 
-import { toPlainText, toJsonLd } from "./shopping.js";
+import { toPlainText } from "./shopping.js";
 
 export const API_KEY = "recipes-store-api";
 
@@ -26,14 +26,6 @@ export const stamp = () => new Date().toISOString().slice(0, 10);
 
 export function exportPlain(model, meta = {}) {
   downloadText(`shopping-list-${stamp()}.txt`, toPlainText(model, meta));
-}
-
-export function exportJsonLd(model, meta = {}) {
-  downloadText(
-    `shopping-list-${stamp()}.json`,
-    JSON.stringify(toJsonLd(model, { ...meta, generated: new Date().toISOString() }), null, 2),
-    "application/ld+json",
-  );
 }
 
 export function copyText(text) {
