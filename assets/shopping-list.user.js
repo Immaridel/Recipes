@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recipe Shopping List (grocery helper)
 // @namespace    https://immaridel.com/recipes
-// @version      1.1.11
+// @version      1.1.12
 // @description  Captures the shopping list from the Cameron family recipe site and shows it in a collapsible right-edge sidebar on Walmart and every Kroger-group banner (Kroger, Harris Teeter, Fred Meyer, Ralphs, …). Click an item to search for it in this tab (ctrl/cmd-click opens a new tab); the cart check strikes out what is already in the cart and flags short quantities.
 // @match        https://immaridel.com/*
 // @match        https://*.immaridel.com/*
@@ -278,7 +278,12 @@
     return nodes.map((el) => {
       const titleEl =
         el.querySelector('[data-hook="product-title"], .spark-text, a[aria-label], h2, h3, .product-title, [class*="title" i]');
-      const qtyEl = el.querySelector('[data-hook="item-qty"], [class*="qty" i], [name*="quantity" i], [aria-label*="qty" i], [data-test*="qty" i], [data-testid*="qty" i], [data-test*="quantity" i], [data-testid*="quantity" i], [class*="QuantityStepper" i] input, select, input[type="number"], input[type="text"]');
+      // The redesigned Kroger/HT cart keeps the count in an <input> inside a
+      // wrapper whose data-testid also contains "quantity" — a single
+      // querySelector list returns the wrapper first (document order) and its
+      // value/text hold no digit, so try input-only selectors first.
+      const qtyEl = el.querySelector('input[data-testid*="quantity" i], input[class*="QuantityStepper" i], input[data-hook="item-qty"]')
+        || el.querySelector('[data-hook="item-qty"], [class*="qty" i], [name*="quantity" i], [aria-label*="qty" i], [data-test*="qty" i], [data-testid*="qty" i], [data-test*="quantity" i], [data-testid*="quantity" i], select, input[type="number"], input[type="text"]');
       // Numeric-first chain: the qty element's value, then the first number in
       // its text, then the row text ("Quantity: 2" / "Qty: 2"). A matched
       // element with no number (stepper wrappers, icon-only spans) must fall
