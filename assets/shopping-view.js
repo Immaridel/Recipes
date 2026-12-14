@@ -4,7 +4,7 @@
 // help.js; the dock lives in <body> so it survives page re-renders.
 
 import { createIngredientSections } from "./ingredient-dom.js";
-import { aggregate, toJsonLd, fmtBatch } from "./shopping.js";
+import { aggregate, toJsonLd, fmtBatch, CATEGORIES } from "./shopping.js";
 import {
   exportPlain,
   SCRIPT_VERSION,
@@ -124,8 +124,8 @@ export async function renderShoppingPage(c) {
           ? `<section class="sl-recipes"><h2>Recipes on the list</h2>
                <div class="sl-cards">${recipes.map(cardHtml).join("")}</div></section>
              <section class="sl-merged"><h2>Shopping List</h2>
-               <div class="sl-merged-head" id="sl-merged-head"></div>
-               <ul class="sl-rows" id="sl-rows"></ul></section>`
+              <div class="sl-merged-head" id="sl-merged-head"></div>
+              <div class="sl-cols" id="sl-cols"></div></section>`
           : `<p class="sl-empty">Nothing on the list yet. Open a recipe and press
                <strong>Shopping List</strong> &rarr; <strong>Add to Shopping List</strong>.</p>`
       }
@@ -147,6 +147,23 @@ export async function renderShoppingPage(c) {
     content.addEventListener("click", (e) => {
       const del = e.target.closest("[data-del]");
       if (del) ctx.onRemove(del.dataset.del);
+      const delCat = e.target.closest("[data-sl-delcat]");
+      if (delCat) {
+        if (delCat.dataset.armed) {
+          for (const r of model.rows) if (r.cat === delCat.dataset.slDelcat) loadRemoved().add(r.key);
+          saveRemoved();
+          refreshMerged();
+          return;
+        }
+        const n = model.rows.filter((r) => r.cat === delCat.dataset.slDelcat).length;
+        delCat.dataset.armed = "1";
+        delCat.textContent = `Click again to remove ${n} item${n === 1 ? "" : "s"}`;
+        setTimeout(() => {
+          delete delCat.dataset.armed;
+          delCat.textContent = "Remove Items";
+        }, 4000);
+        return;
+      }
       const slDel = e.target.closest("[data-sl-del]");
       if (slDel) {
         loadRemoved().add(slDel.dataset.slDel);
@@ -210,7 +227,7 @@ function refreshMerged() {
   model.meta = { host: document.location.origin || "", date: new Date().toISOString().slice(0, 10) };
 
   const head = document.getElementById("sl-merged-head");
-  const rows = document.getElementById("sl-rows");
+  const cols = document.getElementById("sl-cols");
   if (head)
     head.innerHTML = `<p class="sl-note">${model.rows.length} item${
       model.rows.length === 1 ? "" : "s"
@@ -223,7 +240,7 @@ function refreshMerged() {
           } removed item${removed.size === 1 ? "" : "s"}</button>`
         : ""
     }`;
-  if (rows) rows.innerHTML = model.rows.map(rowHtml).join("");
+  if (cols) cols.innerHTML = categoryCols(model.rows);
 
   // keep each card's batch label in sync with its own Batch Size control
   for (const it of ctx.items) {
@@ -234,6 +251,28 @@ function refreshMerged() {
   const data = document.getElementById("sl-data");
   if (data) data.textContent = JSON.stringify(toJsonLd(model, model.meta)).replace(/<\//g, "<\\/");
   return model;
+}
+
+// One deterministic color per recipe path, so the bar on a merged row keeps
+// its hue across renders and list edits.
+function srcColorIdx(path) {
+  let h = 0;
+  for (let i = 0; i < path.length; i++) h = (h * 31 + path.charCodeAt(i)) >>> 0;
+  return h % 6;
+}
+
+function categoryCols(rows) {
+  return CATEGORIES.map((cat) => {
+    const inCat = rows.filter((r) => r.cat === cat.id);
+    if (!inCat.length) return "";
+    return `<section class="sl-col">
+      <div class="sl-col-head">
+        <h3>${esc(cat.label)}</h3>
+        <button type="button" class="sl-btn sl-col-clear" data-sl-delcat="${cat.id}" title="Remove every item in ${esc(cat.label)} from the list">Remove Items</button>
+      </div>
+      <ul class="sl-rows">${inCat.map(rowHtml).join("")}</ul>
+    </section>`;
+  }).join("");
 }
 
 function rowHtml(row) { // eslint-disable-line
@@ -252,12 +291,15 @@ function rowHtml(row) { // eslint-disable-line
     : row.packs
       ? `<span class="sl-row-buy">${esc(row.needed)} ${esc(row.unit)}${row.observed ? "" : " (no package sizes in these recipes)"}</span>`
       : "";
+  const bars = row.sources
+    .map((s) => `<i class="sl-bar sl-b${srcColorIdx(s.path)}" title="${esc(s.title)}"></i>`)
+    .join("");
   return `<li class="sl-row" data-sl-name="${esc(row.name)}" data-sl-need="${esc(String(row.qty || row.counts || ""))}"
       data-sl-unit="${esc(row.unit)}" data-sl-buy="${esc(row.buy || "")}" data-sl-recipes="${esc(src)}">
+    <span class="sl-row-bars">${bars}</span>
     <button type="button" class="sl-row-del" data-sl-del="${esc(row.key)}" title="Remove from this list" aria-label="Remove ${esc(row.name)} from this list">&times;</button>
     <span class="sl-row-name">${esc(row.name)}</span>
     <span class="sl-row-need">${esc(row.needed)}</span>${mixed}${buy}
-    <span class="sl-row-src" title="from these recipes">${src}</span>
   </li>`;
 }
 
