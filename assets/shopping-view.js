@@ -18,7 +18,8 @@ const REMOVED_KEY = "recipes-sl-removed";
 
 // Store websites the userscript attaches its cart-check sidebar to. Mirrors
 // the STORES table in assets/shopping-list.user.js (Food 4 Less has two
-// hosts; one link). Each button opens the store home with the saved ZIP.
+// hosts; one link; Food Lion is dock-only until the userscript learns its
+// API). Each button opens the store home with the saved ZIP.
 const STORE_LINKS = [
   ["Walmart", "www.walmart.com"],
   ["Kroger", "www.kroger.com"],
@@ -27,18 +28,18 @@ const STORE_LINKS = [
   ["Dierbergs", "www.dierbergs.com"],
   ["Dillons", "www.dillons.com"],
   ["Food 4 Less", "www.food4less.com"],
+  ["Food Lion", "www.foodlion.com"],
   ["Foods Co", "www.foodsco.com"],
   ["Fred Meyer", "www.fredmeyer.com"],
   ["Frys", "www.frysfood.com"],
   ["Harris Teeter", "www.harristeeter.com"],
   ["King Soopers", "www.kingsoopers.com"],
+  ["Mariano's", "www.marianos.com"],
   ["Mariano's Fresh", "www.marianosfresh.com"],
+  ["Metro Market", "www.metromarket.net"],
   ["Pick n Save", "www.picknsave.com"],
   ["QFC", "www.qfc.com"],
   ["Ralphs", "www.ralphs.com"],
-  ["Roundy's", "www.roundys.com"],
-  ["Roy Rogers", "www.royrogers.com"],
-  ["Smith's", "www.smiths.com"],
 ];
 
 // Ingredient keys the shopper individually removed from the merged list.

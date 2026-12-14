@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recipe Shopping List (grocery helper)
 // @namespace    https://immaridel.com/recipes
-// @version      1.1.14
+// @version      1.1.15
 // @description  Captures the shopping list from the Cameron family recipe site and shows it in a collapsible right-edge sidebar on Walmart and every Kroger-group banner (Kroger, Harris Teeter, Fred Meyer, Ralphs, …). Click an item to search for it in this tab (ctrl/cmd-click opens a new tab); the cart check strikes out what is already in the cart and flags short quantities.
 // @match        https://immaridel.com/*
 // @match        https://*.immaridel.com/*
@@ -21,13 +21,12 @@
 // @match        https://www.frysfood.com/*
 // @match        https://www.harristeeter.com/*
 // @match        https://www.kingsoopers.com/*
+// @match        https://www.marianos.com/*
 // @match        https://www.marianosfresh.com/*
+// @match        https://www.metromarket.net/*
 // @match        https://www.picknsave.com/*
 // @match        https://www.qfc.com/*
 // @match        https://www.ralphs.com/*
-// @match        https://www.roundys.com/*
-// @match        https://www.royrogers.com/*
-// @match        https://www.smiths.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
@@ -200,13 +199,14 @@
     "www.frysfood.com": krogerLike("Frys"),
     "www.harristeeter.com": krogerLike("Harris Teeter"),
     "www.kingsoopers.com": krogerLike("King Soopers"),
+    "www.marianos.com": krogerLike("Mariano's"),
     "www.marianosfresh.com": krogerLike("Mariano's Fresh"),
+    "www.metromarket.net": krogerLike("Metro Market"),
     "www.picknsave.com": krogerLike("Pick n Save"),
     "www.qfc.com": krogerLike("QFC"),
     "www.ralphs.com": krogerLike("Ralphs"),
-    "www.roundys.com": krogerLike("Roundy's"),
-    "www.royrogers.com": krogerLike("Roy Rogers"),
-    "www.smiths.com": krogerLike("Smith's"),
+    // Food Lion (foodlion.com) is intentionally absent: different API,
+    // cart matching TBD. The dock button opens the site regardless.
   };
 
   const store = STORES[location.hostname];
