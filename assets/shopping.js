@@ -187,14 +187,15 @@ export function aggregate(recipes) {
   return { recipes, rows: out };
 }
 
-// "24 oz" / "3" / "as needed" — what the recipes add up to.
+// "24 oz" / "3" — what the recipes add up to; "" for free-text items
+// ("frozen meatballs" has no amount to show a shopper).
 function neededText(row) {
   if (row.hasMeasure) return fmtFraction(toFrac(row.qty)) + (row.unit ? ` ${row.unit}` : "");
   if (row.hasCount) {
     const u = row.cunit ? (row.counts > 1 ? pluralWord(row.cunit) : row.cunit) : "";
     return fmtFraction(toFrac(row.counts)) + (u ? ` ${u}` : "");
   }
-  return "to taste";
+  return "";
 }
 
 // Shelf guidance: one 16 oz can and one 8 oz can beat a single imaginary
@@ -282,7 +283,7 @@ export function toPlainText(model, meta = {}) {
   }
   L.push("", "List:");
   for (const row of model.rows) {
-    let line = `  - ${row.name}: ${row.needed}`;
+    let line = `  - ${row.name}${row.needed ? `: ${row.needed}` : ""}`;
     if (row.buy) line += `  (buy ${row.buy})`;
     if (row.mixed.length)
       line += `  + ${row.mixed.map((m) => `${fmtFraction(toFrac(m.n))} ${m.unit}`).join(", ")}`;

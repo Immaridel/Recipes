@@ -55,12 +55,17 @@ function singularWord(w) {
 }
 
 // Render an exact fraction the way recipes write it: "29", "½", "1 ½", "7/3".
+// Denominators recipes don't write (37/50 out of 0.87 × 2) fall back to a
+// decimal — "1.74" reads better than "1 37/50" on a shopping list.
+const COOK_DEN = new Set([2, 3, 4, 5, 6, 8, 16]);
+
 function fmtFraction(v) {
   let whole = 0, f = v;
   if (Math.abs(v.n) > v.d) {
     whole = Math.trunc(v.n / v.d);
     f = frac(v.n % v.d, v.d);
   }
+  if (f.d > 1 && !COOK_DEN.has(f.d)) return String(Math.round((v.n / v.d) * 100) / 100);
   const glyph = f.d > 1 ? GLYPH.get(`${Math.abs(f.n)}/${f.d}`) : null;
   const part = glyph ?? (f.d === 1 ? String(Math.abs(f.n)) : `${Math.abs(f.n)}/${f.d}`);
   if (!whole) return (f.n < 0 ? "-" : "") + part;
