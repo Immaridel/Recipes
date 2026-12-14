@@ -368,7 +368,12 @@ function wireDock() {
 
 const BEACON_KEY = "recipes-sl-beacon.v1";
 const ASKED_KEY = "recipes-sl-install-asked";
+const INSTALL_GRACE_MS = 3000;
 let installTimer = 0;
+// Grace window: the userscript needs a moment to write its beacon after load,
+// so stay hidden until then — otherwise fully-set-up users see a false red
+// "install Tampermonkey" flash on every first paint.
+const installGraceUntil = Date.now() + INSTALL_GRACE_MS;
 
 // The userscript writes a version beacon into localStorage on the recipe
 // site. No beacon + never asked → the extension itself is missing.
@@ -386,8 +391,8 @@ function renderInstall() {
   const btn = dock?.querySelector("[data-install]");
   if (!btn) return;
   const state = installState();
-  btn.hidden = state === "ready";
-  if (state === "ready") return;
+  btn.hidden = state === "ready" || Date.now() < installGraceUntil;
+  if (btn.hidden) return;
   btn.classList.toggle("sl-install-tm", state === "tm");
   btn.classList.toggle("sl-install-script", state === "script");
   btn.textContent = state === "tm"
@@ -450,5 +455,15 @@ function saveZip() {
 
 function openStore(host) {
   const zip = loadApiSettings().zip;
-  window.open(`https://${host}/${zip ? `?zip=${encodeURIComponent(zip)}` : ""}`, "_blank", "noopener");
+  // A programmatic anchor click keeps the navigation identical to typing the
+  // address: noreferrer strips the Referer header, which store WAFs (Akamai)
+  // use to challenge navigations that arrive from another site. window.open
+  // leaks the Referer and trips those challenges.
+  const a = document.createElement("a");
+  a.href = `https://${host}/${zip ? `?zip=${encodeURIComponent(zip)}` : ""}`;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
