@@ -67,20 +67,15 @@ export function detectBrowser() {
   return "chrome";
 }
 
-export function tampermonkeyHtml() {
-  const b = detectBrowser();
-  const link = document.location.origin
-    ? new URL(SCRIPT_PATH, document.location.href).href
-    : SCRIPT_PATH;
-  return `<ol class="tm-steps">
-      <li>Install Tampermonkey for your browser (${b}):
-        <a class="sl-btn" href="${EXT_LINKS[b]}" target="_blank" rel="noopener">Get Tampermonkey</a>
-      </li>
-      <li>Install the shopping-list script (Tampermonkey shows an install page
-        for <code>.user.js</code> links):
-        <a class="sl-btn" href="${link}">Install shopping-list.user.js</a>
-      </li>
-    </ol>`;
+// Keep in sync with @version in assets/shopping-list.user.js.
+export const SCRIPT_VERSION = "1.1.17";
+
+export function scriptUrl() {
+  return new URL(SCRIPT_PATH, document.location.href).href;
+}
+
+export function extensionUrl() {
+  return EXT_LINKS[detectBrowser()];
 }
 
 /* ------------------------------------------------------- store settings */

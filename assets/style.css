@@ -1049,29 +1049,6 @@ main { min-width: 0; }
 .sl-dock-title { margin: 0.15rem 0.15rem 0.4rem; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
 .sl-dock-sec { padding: 0.3rem 0; border-top: 1px solid var(--border); }
 .sl-dock-sec:first-of-type { border-top: 0; }
-.sl-acc {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  width: 100%;
-  padding: 0.4rem 0.3rem;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--fg);
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 650;
-  text-align: left;
-  cursor: pointer;
-}
-.sl-acc:hover { background: var(--hover); }
-.sl-acc .chev { margin-left: auto; color: var(--muted); transition: transform 0.2s ease; }
-.sl-acc[aria-expanded="true"] .chev { transform: rotate(180deg); }
-.sl-acc-body { margin-top: 0.35rem; padding: 0 0.15rem; font-size: 0.84rem; }
-.tm-steps { padding-left: 1.3rem; margin: 0.4rem 0; }
-.tm-steps li { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0.4rem 0; }
-.tm-steps .sl-btn { white-space: nowrap; }
 .sl-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.35rem 0; }
 .sl-btn {
   padding: 0.4rem 0.7rem;
@@ -1086,6 +1063,20 @@ main { min-width: 0; }
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 .sl-btn-ic { vertical-align: -2px; margin-right: 0.35em; }
+/* Single install button: red pulse until Tampermonkey is in place, then amber
+   for the grocery script itself. Fixed colors — readable under every palette. */
+.sl-install { width: 100%; margin: 0.15rem 0 0.5rem; font-weight: 600; }
+.sl-install-tm {
+  background: var(--error);
+  border-color: var(--error);
+  color: #fff;
+  animation: sl-install-pulse 1.5s ease-in-out infinite;
+}
+.sl-install-script { background: #b45309; border-color: #b45309; color: #fff; }
+@keyframes sl-install-pulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.45); }
+}
 .sl-btn:hover { background: var(--hover); }
 .sl-btn:disabled { opacity: 0.55; cursor: progress; }
 .sl-danger { color: var(--error); }

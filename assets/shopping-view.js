@@ -7,7 +7,9 @@ import { createIngredientSections } from "./ingredient-dom.js";
 import { aggregate, toJsonLd, fmtBatch } from "./shopping.js";
 import {
   exportPlain,
-  tampermonkeyHtml,
+  SCRIPT_VERSION,
+  extensionUrl,
+  scriptUrl,
   loadApiSettings,
   saveApiSettings,
 } from "./shopping-export.js";
@@ -271,10 +273,7 @@ function dockHtml() {
     </button>
     <div class="sl-dock-body" id="sl-dock-body">
       <h2 class="sl-dock-title">Shopping List</h2>
-      <div class="sl-dock-sec">
-        <button class="sl-acc" type="button" aria-expanded="false" data-acc="tm">Tampermonkey Script</button>
-        <div class="sl-acc-body" data-body="tm" hidden></div>
-      </div>
+      <button type="button" class="sl-btn sl-install" data-install hidden></button>
       <div class="sl-dock-sec">
         <div class="sl-zip-row">
           <input type="text" inputmode="numeric" data-sl-zip value="${esc(loadApiSettings().zip)}" placeholder="ZIP code" aria-label="ZIP code">
@@ -307,6 +306,8 @@ function mountDock() {
     wireDock();
   }
   dock.innerHTML = dockHtml();
+  renderInstall();
+  watchInstall();
   setCollapsed(effectiveCollapsed(), true);
 
   mqNarrow = mqNarrow ?? window.matchMedia("(max-width: 920px)");
@@ -350,8 +351,8 @@ function wireDock() {
     const arrow = e.target.closest(".sl-dock-arrow");
     if (arrow) return setCollapsed(dock.dataset.collapsed !== "true");
 
-    const acc = e.target.closest("[data-acc]");
-    if (acc) return toggleAcc(acc.dataset.acc, acc);
+    const inst = e.target.closest("[data-install]");
+    if (inst) return clickInstall(inst);
 
     const x = e.target.closest("[data-x]");
     if (x) return runExport(x.dataset.x);
@@ -363,14 +364,57 @@ function wireDock() {
   });
 }
 
-function toggleAcc(name, btn) {
-  const body = dock.querySelector(`[data-body="${name}"]`);
-  if (!body) return;
-  const on = body.hidden;
-  body.hidden = !on;
-  btn.setAttribute("aria-expanded", String(on));
-  if (!on) return;
-  if (name === "tm") body.innerHTML = tampermonkeyHtml();
+/* ------------------------------------------------- install handshake */
+
+const BEACON_KEY = "recipes-sl-beacon.v1";
+const ASKED_KEY = "recipes-sl-install-asked";
+let installTimer = 0;
+
+// The userscript writes a version beacon into localStorage on the recipe
+// site. No beacon + never asked → the extension itself is missing.
+// Beacon absent-but-asked (or stale) → the script needs (re)installing.
+// Beacon at the current version → ready; nothing to show.
+function installState() {
+  let b = null;
+  try { b = JSON.parse(localStorage.getItem(BEACON_KEY) || "null"); } catch { b = null; }
+  if (b && b.v === SCRIPT_VERSION) return "ready";
+  if (b || localStorage.getItem(ASKED_KEY) === "1") return "script";
+  return "tm";
+}
+
+function renderInstall() {
+  const btn = dock?.querySelector("[data-install]");
+  if (!btn) return;
+  const state = installState();
+  btn.hidden = state === "ready";
+  if (state === "ready") return;
+  btn.classList.toggle("sl-install-tm", state === "tm");
+  btn.classList.toggle("sl-install-script", state === "script");
+  btn.textContent = state === "tm"
+    ? "Click here to install Tampermonkey"
+    : "Install the Grocery List Script";
+}
+
+function clickInstall(btn) {
+  const state = installState();
+  if (state === "tm") {
+    try { localStorage.setItem(ASKED_KEY, "1"); } catch { /* private mode */ }
+    window.open(extensionUrl(), "_blank", "noopener");
+  } else {
+    window.open(scriptUrl(), "_blank", "noopener");
+  }
+  renderInstall();
+}
+
+// Re-render on the beacon's arrival (the userscript writes it from the page
+// context, which does not fire storage events here — hence the polling).
+function watchInstall() {
+  if (installTimer) return; // mountDock re-runs on every render; watch once
+  setTimeout(renderInstall, 1200);
+  installTimer = setInterval(renderInstall, 2000);
+  window.addEventListener("storage", (e) => {
+    if (e.key === BEACON_KEY) renderInstall();
+  });
 }
 
 async function runExport(kind) {

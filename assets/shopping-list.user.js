@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recipe Shopping List (grocery helper)
 // @namespace    https://immaridel.com/recipes
-// @version      1.1.16
+// @version      1.1.17
 // @description  Captures the shopping list from the Cameron family recipe site and shows it in a collapsible right-edge sidebar on Walmart and every Kroger-group banner (Kroger, Harris Teeter, Fred Meyer, Ralphs, …). Click an item to search for it in this tab (ctrl/cmd-click opens a new tab); the cart check strikes out what is already in the cart and flags short quantities.
 // @match        https://immaridel.com/*
 // @match        https://*.immaridel.com/*
@@ -34,8 +34,11 @@
 // ==/UserScript==
 
 /*
- * Installed from the Shopping List page (Site → Shopping List → the side dock:
- * Export to Tampermonkey). The recipe page writes the list into two places:
+ * Install: the Shopping List page shows a single button whenever Tampermonkey
+ * or this script is missing (it watches a beacon this script writes on load).
+ * After that everything is automatic.
+ *
+ * The recipe site writes the list into two places:
  *
  *   <script type="application/ld+json" id="sl-data">   merged JSON-LD
  *   <li class="sl-row" data-sl-name data-sl-need data-sl-unit
@@ -58,6 +61,10 @@
 
   const KEY = "recipes-shopping-list.v1";
   const UI_KEY = "recipes-sl-collapsed.v1";
+  // The Shopping List page watches this (localStorage) to decide whether this
+  // script is installed and current; a plain page cannot detect Tampermonkey.
+  const BEACON_KEY = "recipes-sl-beacon.v1";
+  const VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || "1.1.17";
   const isRecipeSite = /(^|\.)immaridel\.com$/.test(location.hostname)
     || /^immaridel-s3-web\.s3-website\.us-east-2\.amazonaws\.com$/.test(location.hostname)
     || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -116,47 +123,38 @@
     return payload;
   }
 
-  function addCaptureButton() {
-    if (document.getElementById("rsl-capture")) return;
-    if (!document.getElementById("sl-data") && !document.querySelector("[data-sl-name]")) return;
-    const b = document.createElement("button");
-    b.id = "rsl-capture";
-    b.type = "button";
-    b.textContent = "Send this list to the grocery userscript";
-    b.addEventListener("click", () => {
-      const p = captureFromPage();
-      b.textContent = p ? `Captured ${p.items.length} items.` : "Nothing to capture on this page.";
-      setTimeout(() => (b.textContent = "Send this list to the grocery userscript"), 2500);
+  /* ---------------------------------------------------------- sync */
+
+  function writeBeacon() {
+    try { localStorage.setItem(BEACON_KEY, JSON.stringify({ v: VERSION, t: Date.now() })); }
+    catch (e) { /* quota / private mode */ }
+  }
+
+  // The list re-syncs whenever the page re-renders it, so the store buttons
+  // on the recipe site are plain links: the store-page instance reads the
+  // list from GM storage, which is shared across sites.
+  let syncTimer = 0;
+  function queueSync() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(captureFromPage, 250);
+  }
+
+  function startSync() {
+    writeBeacon();
+    if (captureFromPage()) return; // the page already rendered the list
+    // The SPA renders the list after document-idle; retry until rows exist.
+    let tries = 0;
+    const t = setInterval(() => {
+      if (captureFromPage() || ++tries > 40) clearInterval(t);
+    }, 400);
+    new MutationObserver(() => {
+      if (document.querySelector("[data-sl-name]")) queueSync();
+    }).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) captureFromPage();
     });
-    document.body.appendChild(b);
-    positionCaptureButton();
   }
 
-  // The button floats just under the Nav Box (dock), so measure the dock and
-  // keep the button inside the viewport when the dock grows or resizes.
-  function positionCaptureButton() {
-    const b = document.getElementById("rsl-capture");
-    if (!b) return;
-    const dock = document.getElementById("sl-dock");
-    if (!dock) {
-      b.style.top = "";
-      b.style.bottom = "";
-      return;
-    }
-    let top = dock.getBoundingClientRect().bottom + 10;
-    const max = window.innerHeight - b.offsetHeight - 8;
-    if (top > max) top = Math.max(8, max);
-    b.style.top = Math.round(top) + "px";
-    b.style.bottom = "auto";
-  }
-
-  function watchDock() {
-    const dock = document.getElementById("sl-dock");
-    if (dock && !dock.__rslRO) {
-      dock.__rslRO = true;
-      new ResizeObserver(() => requestAnimationFrame(positionCaptureButton)).observe(dock);
-    }
-  }
   /* ------------------------------------------------------------- stores */
 
   // Every Kroger Corporate banner runs the same platform: /search?query=… and
@@ -372,11 +370,6 @@
 .rsl-short{background:#fff8e6}
 .rsl-short .rsl-flag{color:#9a6700}
 .rsl-foot{padding:.5rem .8rem;border-top:1px solid #ddd;color:#555;font-size:.78rem}
-#rsl-capture{position:fixed;right:.75rem;bottom:1rem;z-index:39;padding:.5rem .85rem;
-  border:1px solid currentColor;border-radius:8px;background:var(--surface);color:var(--accent);
-  font:inherit;font-size:.85rem;cursor:pointer;animation:dock-pulse 2.8s ease-in-out infinite}
-#rsl-capture:hover{background:var(--hover)}
-@media print{#rsl-capture{display:none!important}}
 `;
 
   function injectCss() {
@@ -402,8 +395,8 @@
     const payload = load();
     if (!payload || !payload.items?.length) {
       body.innerHTML = `<h2>Grocery list <span class="rsl-spacer"></span></h2>
-        <div class="rsl-foot">Nothing captured yet. On the recipe site, open the Shopping List and press
-        the floating “Send this list to the grocery userscript” button under the Nav Box.</div>`;
+        <div class="rsl-foot">Nothing captured yet. On the recipe site, open the Shopping List page —
+        the list syncs automatically.</div>`;
       return;
     }
     const cart = readCart() || [];
@@ -479,18 +472,7 @@
 
   if (isRecipeSite) {
     injectCss();
-    addCaptureButton();
-    watchDock();
-    window.addEventListener("resize", positionCaptureButton);
-    new MutationObserver(() => {
-      if (!document.getElementById("sl-data") && !document.querySelector("[data-sl-name]")) {
-        document.getElementById("rsl-capture")?.remove();
-        return;
-      }
-      addCaptureButton();
-      watchDock();
-      positionCaptureButton();
-    }).observe(document.body, { childList: true, subtree: true });
+    startSync();
   } else if (store) {
     mountPanel();
   }
@@ -507,12 +489,18 @@
     GM_registerMenuCommand("Script status", () => {
       const p = load();
       const ver = typeof GM_info !== "undefined" && GM_info.script ? GM_info.script.version : "?";
+      let beacon = "absent";
+      try {
+        const b = JSON.parse(localStorage.getItem(BEACON_KEY) || "null");
+        if (b && b.v === ver) beacon = "current";
+        else if (b) beacon = "stale (" + b.v + ")";
+      } catch (e) { /* ignore */ }
       alert(
         "Recipe Shopping List v" + ver + "\n"
         + "page: " + location.href + "\n"
         + "recipe site: " + (isRecipeSite ? "yes" : "no") + "\n"
         + "store sidebar: " + (store ? store.name : "no") + "\n"
-        + "capture button: " + (document.getElementById("rsl-capture") ? "yes" : "not on this page") + "\n"
+        + "beacon: " + beacon + "\n"
         + "saved list: " + (p ? p.items.length + " items" : "none")
       );
     });
