@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recipe Shopping List (grocery helper)
 // @namespace    https://immaridel.com/recipes
-// @version      1.1.3
+// @version      1.1.4
 // @description  Captures the shopping list from the Cameron family recipe site and shows it in a collapsible right-edge sidebar on Walmart and every Kroger-group banner (Kroger, Harris Teeter, Fred Meyer, Ralphs, …). Click an item to search for it in this tab (ctrl/cmd-click opens a new tab); the cart check strikes out what is already in the cart and flags short quantities.
 // @match        https://immaridel.com/*
 // @match        https://*.immaridel.com/*
@@ -159,14 +159,15 @@
   /* ------------------------------------------------------------- stores */
 
   // Every Kroger Corporate banner runs the same platform: /search?query=… and
-  // a cart at /cart/cart-summary. Walmart is its own thing (?q=…).
+  // a cart under /cart (older banners: /cart/cart-summary). Walmart is its own
+  // thing (?q=…).
   const krogerLike = (name) => ({
     name,
     searchPath: "/search",
     searchParam: "query",
     cart: ['[data-test="lineItem"]', ".lineItem", "[data-line-item]", "#cart-line-items li"],
     itemLink: "/pd/", // fallback row shape: <li> wrapping a product link
-    cartUrl: "/cart/cart-summary",
+    cartUrl: "/cart",
   });
 
   const STORES = {
@@ -223,9 +224,13 @@
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9\s/._-]/g, " ").replace(/\s+/g, " ").trim();
   const tokens = (s) => norm(s).split(" ").filter((w) => w && !STOP.has(w));
   // Head noun: the last content word, ignoring trailing size/pack tokens
-  // ("Brown Gravy Mix 0.87 oz Packet" → head "mix", not "packet").
+  // ("Brown Gravy Mix 0.87 oz Packet" → head "gravy", not "packet").
   const SIZE_WORD = /^(?:\d+(?:[./]\d+)?|fl ?oz|oz|ounce|ounces|lb|lbs|pound|pounds|ct|count|pack|packs|pk|packet|packets|pkg|packages|bottle|bottles|can|cans|box|boxes|bag|bags|jar|jars)$/;
-  const head = (s) => { const t = tokens(s); let i = t.length - 1; while (i > 0 && SIZE_WORD.test(t[i])) i--; return i >= 0 ? t[i] : ""; };
+  // Form words trailing the head noun ("Seasoning Mix", "Gravy Mix") describe
+  // the product shape, not a size — strip them too so "Beef Stew Seasoning"
+  // and "Beef Stew Seasoning Mix" share a head noun.
+  const FORM_WORD = /^(?:mix|mixes)$/;
+  const head = (s) => { const t = tokens(s); let i = t.length - 1; while (i > 0 && (SIZE_WORD.test(t[i]) || FORM_WORD.test(t[i]))) i--; return i >= 0 ? t[i] : ""; };
 
   function score(listName, cartTitle) {
     const a = new Set(tokens(listName));
@@ -290,10 +295,13 @@
       const titleEl =
         el.querySelector('[data-hook="product-title"], .spark-text, a[aria-label], h2, h3, .product-title, [class*="title" i]');
       const qtyEl = el.querySelector('[data-hook="item-qty"], [class*="qty" i], [name*="quantity" i], select, input[type="number"]');
-      // Stepper UIs expose no select/number input; fall back to the row text
-      // ("Quantity: 2") so multi-pack quantities are not undercounted.
-      const qty = qtyEl ? parseFloat(qtyEl.value || qtyEl.textContent || "1") || 1
-        : parseFloat((el.textContent || "").match(/quantity[^0-9]*(\d+(?:\.\d+)?)/i)?.[1] || "1");
+      // Numeric-first chain: the qty element's value, then the first number in
+      // its text, then the row text ("Quantity: 2"). A matched element with no
+      // number (stepper wrappers, icon-only spans) must fall through to the
+      // row text instead of silently defaulting to 1.
+      const num = (s) => { const m = String(s ?? "").match(/\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : 0; };
+      const qty = num(qtyEl?.value) || num(qtyEl?.textContent)
+        || num((el.textContent || "").match(/quantity[^0-9]*(\d+(?:\.\d+)?)/i)?.[0]) || 1;
       const title = (titleEl?.getAttribute("aria-label") || titleEl?.textContent || el.textContent || "").replace(/\s+/g, " ").trim();
       return { title, qty: Math.max(1, Math.round(qty)), el };
     });
@@ -482,6 +490,22 @@
       GM_registerMenuCommand("Capture the list on this page", () => captureFromPage());
     if (store)
       GM_registerMenuCommand("Show / hide grocery sidebar", toggleSidebar);
+    // Diagnostic for "the button/sidebar never appears": if this menu entry is
+    // missing, Tampermonkey is not running the script at all (check the TM
+    // icon; in Chrome/Edge MV3 also extensions → Developer mode → Allow user
+    // scripts, and the script's site-access permission).
+    GM_registerMenuCommand("Script status", () => {
+      const p = load();
+      const ver = typeof GM_info !== "undefined" && GM_info.script ? GM_info.script.version : "?";
+      alert(
+        "Recipe Shopping List v" + ver + "\n"
+        + "page: " + location.href + "\n"
+        + "recipe site: " + (isRecipeSite ? "yes" : "no") + "\n"
+        + "store sidebar: " + (store ? store.name : "no") + "\n"
+        + "capture button: " + (document.getElementById("rsl-capture") ? "yes" : "not on this page") + "\n"
+        + "saved list: " + (p ? p.items.length + " items" : "none")
+      );
+    });
     GM_registerMenuCommand("Clear the saved grocery list", clearSaved);
   }
 })();
