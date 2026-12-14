@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recipe Shopping List (grocery helper)
 // @namespace    https://immaridel.com/recipes
-// @version      1.1.10
+// @version      1.1.11
 // @description  Captures the shopping list from the Cameron family recipe site and shows it in a collapsible right-edge sidebar on Walmart and every Kroger-group banner (Kroger, Harris Teeter, Fred Meyer, Ralphs, …). Click an item to search for it in this tab (ctrl/cmd-click opens a new tab); the cart check strikes out what is already in the cart and flags short quantities.
 // @match        https://immaridel.com/*
 // @match        https://*.immaridel.com/*
@@ -168,8 +168,10 @@
     name,
     searchPath: "/search",
     searchParam: "query",
-    cart: ['[data-test="lineItem"]', ".lineItem", "[data-line-item]", "#cart-line-items li"],
-    itemLink: "/pd/", // fallback row shape: <li> wrapping a product link
+    // 2025 platform redesign: rows are li[data-qa="cart-page-list-item-N"]
+    // with class CartListItem; the old data-test="lineItem" hooks are gone.
+    cart: ['[data-qa^="cart-page-list-item"]', '[class*="CartListItem" i]', '[data-test="lineItem"]', ".lineItem", "[data-line-item]", "#cart-line-items li"],
+    itemLink: "/p/", // fallback row shape: <li> wrapping a product link
     cartUrl: "/cart",
   });
 
@@ -276,7 +278,7 @@
     return nodes.map((el) => {
       const titleEl =
         el.querySelector('[data-hook="product-title"], .spark-text, a[aria-label], h2, h3, .product-title, [class*="title" i]');
-      const qtyEl = el.querySelector('[data-hook="item-qty"], [class*="qty" i], [name*="quantity" i], [aria-label*="qty" i], [data-test*="qty" i], [data-testid*="qty" i], [data-test*="quantity" i], [data-testid*="quantity" i], select, input[type="number"], input[type="text"]');
+      const qtyEl = el.querySelector('[data-hook="item-qty"], [class*="qty" i], [name*="quantity" i], [aria-label*="qty" i], [data-test*="qty" i], [data-testid*="qty" i], [data-test*="quantity" i], [data-testid*="quantity" i], [class*="QuantityStepper" i] input, select, input[type="number"], input[type="text"]');
       // Numeric-first chain: the qty element's value, then the first number in
       // its text, then the row text ("Quantity: 2" / "Qty: 2"). A matched
       // element with no number (stepper wrappers, icon-only spans) must fall
