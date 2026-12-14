@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recipe Shopping List (grocery helper)
 // @namespace    https://immaridel.com/recipes
-// @version      1.1.6
+// @version      1.1.7
 // @description  Captures the shopping list from the Cameron family recipe site and shows it in a collapsible right-edge sidebar on Walmart and every Kroger-group banner (Kroger, Harris Teeter, Fred Meyer, Ralphs, …). Click an item to search for it in this tab (ctrl/cmd-click opens a new tab); the cart check strikes out what is already in the cart and flags short quantities.
 // @match        https://immaridel.com/*
 // @match        https://*.immaridel.com/*
@@ -269,16 +269,19 @@
     return nodes.map((el) => {
       const titleEl =
         el.querySelector('[data-hook="product-title"], .spark-text, a[aria-label], h2, h3, .product-title, [class*="title" i]');
-      const qtyEl = el.querySelector('[data-hook="item-qty"], [class*="qty" i], [name*="quantity" i], select, input[type="number"]');
+      const qtyEl = el.querySelector('[data-hook="item-qty"], [class*="qty" i], [name*="quantity" i], [aria-label*="qty" i], [data-test*="qty" i], [data-testid*="qty" i], select, input[type="number"], input[type="text"]');
       // Numeric-first chain: the qty element's value, then the first number in
-      // its text, then the row text ("Quantity: 2"). A matched element with no
-      // number (stepper wrappers, icon-only spans) must fall through to the
-      // row text instead of silently defaulting to 1.
+      // its text, then the row text ("Quantity: 2" / "Qty: 2"). A matched
+      // element with no number (stepper wrappers, icon-only spans) must fall
+      // through to the row text instead of silently defaulting to 1.
       const num = (s) => { const m = String(s ?? "").match(/\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : 0; };
-      const qty = num(qtyEl?.value) || num(qtyEl?.textContent)
-        || num((el.textContent || "").match(/quantity[^0-9]*(\d+(?:\.\d+)?)/i)?.[0]) || 1;
+      let qty = num(qtyEl?.value);
+      let src = qty ? "input" : "";
+      if (!qty) { qty = num(qtyEl?.textContent); if (qty) src = "qtyel-text"; }
+      if (!qty) { qty = num((el.textContent || "").match(/(?:quantity|qty)[^0-9]*(\d+(?:\.\d+)?)/i)?.[0]); if (qty) src = "row-text"; }
+      if (!qty) src = "default";
       const title = (titleEl?.getAttribute("aria-label") || titleEl?.textContent || el.textContent || "").replace(/\s+/g, " ").trim();
-      return { title, qty: Math.max(1, Math.round(qty)), el };
+      return { title, qty: Math.max(1, Math.round(qty)), src, el };
     });
   }
 
@@ -493,6 +496,42 @@
         + "capture button: " + (document.getElementById("rsl-capture") ? "yes" : "not on this page") + "\n"
         + "saved list: " + (p ? p.items.length + " items" : "none")
       );
+    });
+    // Diagnostic for "the cart check reads the wrong quantity / misses an
+    // item": dumps every cart row as the script sees it (qty + where the
+    // number came from + title) plus, per unmatched list item, the best
+    // cart row and score. Copied to the clipboard when GM_setClipboard
+    // exists, so it can be pasted back instead of retyped.
+    GM_registerMenuCommand("Cart diagnostic", () => {
+      const L = ["page " + location.href];
+      if (!store) L.push("no store sidebar on this page");
+      for (const [i, sel] of (store?.cart || []).entries()) {
+        const n = [...document.querySelectorAll(sel)].filter((el) => el.offsetParent !== null).length;
+        if (n) L.push("selector[" + i + "] " + sel + ": " + n + " visible rows");
+      }
+      const cart = readCart();
+      const p = load();
+      if (!cart) L.push("readCart: null (not on " + (store ? store.cartUrl : "?") + "?)");
+      else {
+        L.push("cart rows: " + cart.length);
+        for (const c of cart.slice(0, 30)) L.push("  qty=" + c.qty + " (" + c.src + ") | " + c.title.slice(0, 70));
+        if (p) {
+          for (const r of compare(p.items, cart)) {
+            if (r.status === "matched") continue;
+            let best = 0;
+            let bt = "";
+            for (const c of cart) {
+              const s = score(r.item.name, c.title);
+              if (s > best) { best = s; bt = c.title.slice(0, 70); }
+            }
+            L.push("  " + r.status + " " + r.item.name + " best=" + best.toFixed(2) + " | " + bt);
+          }
+        }
+      }
+      const txt = L.join("\n");
+      const copied = typeof GM_setClipboard === "function";
+      if (copied) GM_setClipboard(txt);
+      alert("Cart diagnostic" + (copied ? " copied to clipboard — paste it back.\n\n" : ":\n\n") + txt);
     });
     GM_registerMenuCommand("Clear the saved grocery list", clearSaved);
   }
