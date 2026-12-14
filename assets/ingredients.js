@@ -195,7 +195,7 @@ function ingredientCore(line) {
     if (mw && (UNIT_SING.has(mw[1].toLowerCase()) || UNIT_PLURAL.has(mw[1].toLowerCase())) && rest.slice(mw[0].length).trim())
       rest = rest.slice(mw[0].length);
   }
-  return rest.replace(/^[\s,;(.]+/, "");
+  return rest.replace(/^[\s,;().]+/, "");
 }
 
 const wordCount = (s) => (s.match(/\S+/g) || []).length;
@@ -588,7 +588,7 @@ function isUnitWord(w) {
 // notation has to come off here.
 function shoppingName(line) {
   const q = parseQuantity(line);
-  let s = (q && q.start <= 1 ? line.slice(q.end) : String(line)).replace(/^[\s,;.\-–]+/, "").replace(/\s+/g, " ").trim();
+  let s = (q && q.start <= 1 ? line.slice(q.end) : String(line)).replace(/^[\s,;.)\-–]+/, "").replace(/\s+/g, " ").trim();
   for (let i = 0; i < 4; i++) {
     let m =
       /^[([{][^)\]]*[)\]]\s*(?:each\b)?\s*/i.exec(s) || // "(16 oz)" "(15-ounce)" "(large)"
@@ -600,7 +600,7 @@ function shoppingName(line) {
     }
     if (!m || !m[0].length) break;
     // keep "(" — the paren-size regex needs it to consume "(15 oz)" whole next pass
-    const rest = s.slice(m[0].length).replace(/^[\s,;.\-–]+/, "").trim();
+    const rest = s.slice(m[0].length).replace(/^[\s,;.)\-–]+/, "").trim();
     if (!rest) break; // the word was the ingredient itself ("3 eggs")
     s = rest;
   }
