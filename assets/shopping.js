@@ -148,11 +148,12 @@ function compoundSplitLines(lines) {
 }
 
 // Display categories for the merged list — the culinary terms shoppers use
-// when they walk the store. Keyword-based best effort; anything unrecognised
-// lands in Pantry. `packLine` marks lines naming a package size ("15 oz
-// cans"), which are shelf goods whatever the ingredient itself is.
+// when they walk the store. Fresh = perishables needing refrigeration; Raw =
+// produce that keeps at room temp; Spices = dried/crushed seasonings; Pantry
+// = shelf-stable staples and packaged goods. `packLine` marks lines naming
+// a package ("15 oz cans"), which are shelf goods whatever the ingredient
+// itself is.
 export const CATEGORIES = [
-  { id: "core", label: "Core Ingredients" },
   { id: "fresh", label: "Fresh Ingredients" },
   { id: "raw", label: "Raw Ingredients" },
   { id: "spices", label: "Spices" },
@@ -162,33 +163,38 @@ export const CATEGORIES = [
 const CAT_CURED = /\b(?:bacon|ham|prosciutto|salami|pepperoni|sausage|deli|lunch\s*meat|hot\s*dogs?)\b/;
 const CAT_RAW_MEAT = /\b(?:beef|pork|lamb|veal|chicken|turkey|duck|ground|steak|chops?|roasts?)\b/;
 const CAT_FISH = /\b(?:fish|salmon|cod|halibut|tilapia|catfish|tuna|shrimp|scallops?|crab|lobster)\b/;
-const CAT_PRODUCE = /\b(?:onions?|shallots?|scallions?|green\s*onions?|garlic|leeks?|bell\s*peppers?|green\s*peppers?|sweet\s*peppers?|pimentos?|celery|carrots?|broccoli|cauliflower|cucumbers?|zucchinis?|squash|tomatoes?|potatoes?|mushrooms?|corn|apples?|oranges?|lemons?|limes?|berries?|bananas?)\b/;
+const CAT_PRODUCE = /\b(?:onions?|shallots?|scallions?|green\s*onions?|garlic|leeks?|bell\s*peppers?|green\s*peppers?|sweet\s*peppers?|pimentos?|celery|carrots?|broccoli|cauliflower|cucumbers?|zucchinis?|squash|tomatoes?|potatoes?|mushrooms?|corn|ginger|apples?|oranges?|lemons?|limes?|berries?|bananas?)\b/;
 const CAT_LEAFY = /\b(?:lettuce|spinach|kale|chard|cabbage|sprouts?|greens)\b/;
 const CAT_HERB = /\b(?:parsley|cilantro|basil|dill|mint|chives)\b/;
-const CAT_DAIRY = /\b(?:milk|cream|cheese|butter|yogurt|sour\s*cream|ice\s*cream)\b|\beggs?\b(?!\s*noodle)/;
-const CAT_SPICE = /\b(?:seasoning|seasonings|spice|spices|bay\s*leaves?|cinnamon|nutmeg|cumin|paprika|chili\s*powder|chilli\s*powder|cayenne|turmeric|curry|cardamom|allspice|cloves|peppercorns?|mustard\s*seed|celery\s*seed|fennel\s*seed|star\s*anise|saffron|gravy|oregano|thyme|rosemary|sage|marjoram|coriander|sumac|five[\s-]?spice|old\s*bay)\b/;
+const CAT_DAIRY = /\b(?:milk|cream|cheese|butter|margarine|yogurt|sour\s*cream|ice\s*cream)\b|\beggs?\b(?!\s*noodle)/;
+const CAT_SPICE = /\b(?:salt|seasoning|seasonings|spice|spices|bay\s*leaves?|cinnamon|nutmeg|cumin|paprika|chili\s*powder|chilli\s*powder|cayenne|turmeric|curry|cardamom|allspice|peppercorns?|mustard\s*seed|celery\s*seed|fennel\s*seed|star\s*anise|saffron|oregano|thyme|rosemary|sage|marjoram|coriander|sumac|five[\s-]?spice|old\s*bay|mrs\s*dash|onion\s*powder|garlic\s*powder|ground\s*ginger)\b|(?<!garlic\s)\bcloves?\b(?!\s+garlic\b)/;
 const CAT_DRIED_FRUIT = /\b(?:raisins?|sultanas?|currants?|dried\s+(?:cranberries|apricots|cherries|fruit|peaches|dates?|figs?|mangoes?|pineapple))\b/;
 const CAT_PACKAGED = /\b(?:canned|can\s+of|jarred|jar\s+of|bottled|pickled|boxed|packet|packets|powdered|instant)\b/;
 const CAT_DRIED_STAPLE = /\b(?:beans?|lentils?|peas|split\s*peas|grains?|pasta|noodles?|rice|oats?)\b/;
+const CAT_BROTH = /\b(?:broths?|stocks?|bouillons?)\b/;
+// Lines naming an actual package ("15 oz cans", "2 packets") are shelf goods
+// whatever the ingredient is; a plain weight ("1 pound sausage") is not.
+const ROW_PACK = /\b(?:cans?|canned|tins?|jars?|bottles?|packets?|packages?|bags?|boxes?|cartons?|pkg)\b/i;
 
 export function categoryOf(name, packLine = false) {
   const n = String(name || "").toLowerCase();
-  if (!n || packLine) return "pantry";
-  if (CAT_PACKAGED.test(n)) return "pantry";
+  if (!n) return "pantry";
   // dried beans/grains are shelf staples, not spices
   if (/\bdried\b/.test(n) && CAT_DRIED_STAPLE.test(n)) return "pantry";
-  // dried herbs, dried fruit and aromatics → Spices
+  // dried herbs, dried fruit and ground aromatics → Spices
   if (/\bdried\b/.test(n) || CAT_SPICE.test(n) || CAT_DRIED_FRUIT.test(n)) return "spices";
-  if (CAT_CURED.test(n)) return "fresh";
-  if (/\bfrozen\b/.test(n)) return "fresh";
-  if (CAT_FISH.test(n)) return "raw";
-  if (CAT_HERB.test(n)) return "fresh";
-  if (CAT_LEAFY.test(n)) return "raw";
-  if (CAT_RAW_MEAT.test(n)) return "raw";
-  if (CAT_PRODUCE.test(n) || CAT_DAIRY.test(n)) return "fresh";
-  // bare "pepper" (and "black pepper") is the spice shelf, not produce
+  // bare "pepper" (and "black pepper", red pepper flakes) is the spice shelf
   if (/\bpeppers?\b/.test(n) && !/\b(?:bell|green|sweet|pimento|chili|chilli|jalape|pepperoncini|hot)\b/.test(n))
     return "spices";
+  // broth/stock is a shelf liquid even when a size is named
+  if (CAT_BROTH.test(n)) return "pantry";
+  // package lines are shelf goods unless the item itself is perishable
+  if (packLine && !/\bfrozen\b/.test(n)) return "pantry";
+  if (CAT_PACKAGED.test(n)) return "pantry";
+  // perishables → Fresh; produce → Raw; anything else → Pantry
+  if (CAT_CURED.test(n) || /\bfrozen\b/.test(n) || CAT_FISH.test(n) || CAT_DAIRY.test(n) || CAT_RAW_MEAT.test(n) || CAT_HERB.test(n))
+    return "fresh";
+  if (CAT_LEAFY.test(n) || CAT_PRODUCE.test(n)) return "raw";
   return "pantry";
 }
 
@@ -217,7 +223,7 @@ export function aggregate(recipes, removed = null) {
           hasCount: false,
           freeText: false,
           cunit: "", // unit word for counted items ("can", "egg"): display only
-          packLine: false, // the line named a package size ("15 oz cans")
+          packLine: false, // the line named a package ("15 oz cans")
           packs: new Map(), // unit -> Set of package sizes the recipes name
           sources: [],
         };
@@ -226,9 +232,10 @@ export function aggregate(recipes, removed = null) {
       if (!row.sources.some((s) => s.path === r.path))
         row.sources.push({ path: r.path, title: r.title, batch: r.batch });
 
+      if (ROW_PACK.test(line)) row.packLine = true;
+
       for (const pk of p.packs) {
         if (!MEASURE_UNITS.has(pk.unit) || !(pk.n > 0)) continue;
-        row.packLine = true;
         if (!row.packs.has(pk.unit)) row.packs.set(pk.unit, new Set());
         row.packs.get(pk.unit).add(pk.n);
       }

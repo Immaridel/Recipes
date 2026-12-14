@@ -188,7 +188,7 @@ const cssEsc = (s) => (window.CSS?.escape ? CSS.escape(s) : s.replace(/["\\]/g, 
 const cardHtml = (r) =>
   `<div class="sl-card" data-path="${esc(r.path)}">
      <div class="sl-card-head">
-       <h3 class="sl-card-title"><a href="#/${esc(r.path)}">${esc(r.title)}</a></h3>
+       <h3 class="sl-card-title"><span class="sl-card-bars"><i class="sl-bar sl-b${srcColorIdx(r.path)}"></i></span><a href="#/${esc(r.path)}">${esc(r.title)}</a></h3>
        <div class="sl-card-tools">
          <span class="sl-card-batch" data-batch>${r.batch === 1 ? "as written" : `batch ${esc(fmtBatch(r.batch))}×`}</span>
          <button type="button" class="sl-btn sl-danger" data-del="${esc(r.path)}"

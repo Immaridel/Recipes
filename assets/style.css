@@ -1023,6 +1023,8 @@ main { min-width: 0; }
 .sl-row-left { font-style: italic; font-weight: 400; color: var(--muted); }
 .sl-row-bars { display: inline-flex; gap: 2px; align-self: stretch; flex: 0 0 auto; }
 .sl-bar { width: 4px; border-radius: 2px; }
+.sl-card-bars { display: inline-flex; gap: 2px; margin-right: 0.45rem; vertical-align: -0.1em; }
+.sl-card-bars .sl-bar { height: 1em; }
 .sl-b0 { background: #d97706; }
 .sl-b1 { background: #059669; }
 .sl-b2 { background: #2563eb; }
@@ -1341,7 +1343,7 @@ body:has(#sl-dock) .prose { padding-right: min(18.5rem, 30vw); }
 @media print {
   .topbar, #sidebar, #backdrop, #search-scrim, .skip-link, #cookie-banner, .fav-mark, .list-mark,
   #sl-dock, .sl-card-tools, .modal-backdrop, #lightbox, .batch-group,
-  .sl-row-del, .sl-restore, .sl-row-bars, .sl-col-clear { display: none !important; }
+  .sl-row-del, .sl-restore, .sl-row-bars, .sl-card-bars, .sl-col-clear { display: none !important; }
   .layout { grid-template-columns: 1fr; }
   .prose { max-width: none; padding: 0; }
 }

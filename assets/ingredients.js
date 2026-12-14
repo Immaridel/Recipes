@@ -290,6 +290,7 @@ const ALIAS_GROUPS = [
   ["brown sugar", "packed brown sugar", "light brown sugar",
     "packed light brown sugar", "dark brown sugar"],
   ["all purpose flour", "flour", "white flour"],
+  ["baking potato", "baked potato"],
   ["milk", "whole milk"],
   ["olive oil", "extra virgin olive oil"],
   ["butter", "unsalted butter"],
