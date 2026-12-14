@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recipe Shopping List (grocery helper)
 // @namespace    https://immaridel.com/recipes
-// @version      1.1.8
+// @version      1.1.9
 // @description  Captures the shopping list from the Cameron family recipe site and shows it in a collapsible right-edge sidebar on Walmart and every Kroger-group banner (Kroger, Harris Teeter, Fred Meyer, Ralphs, …). Click an item to search for it in this tab (ctrl/cmd-click opens a new tab); the cart check strikes out what is already in the cart and flags short quantities.
 // @match        https://immaridel.com/*
 // @match        https://*.immaridel.com/*
@@ -540,13 +540,25 @@
         const v = (el.getAttribute("data-test") || el.getAttribute("data-testid") || "?").slice(0, 40);
         tally[v] = (tally[v] || 0) + 1;
       }
-      const top = Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, 15);
+      const top = Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, 25);
       L.push("data-test: " + (top.map(([k, n]) => k + "=" + n).join(", ") || "none"));
-      const link = document.querySelector("a[href*='/pd/'], a[href*='product' i]");
-      if (link) {
-        let row = link.closest("li, tr, [role='listitem']");
-        if (!row) { row = link; for (let i = 0; i < 3 && row.parentElement && row.parentElement !== document.body; i++) row = row.parentElement; }
-        L.push("row-candidate: " + row.outerHTML.replace(/\s+/g, " ").slice(0, 900));
+      // Prefer cart-specific hooks over generic product links: footer nav links
+      // also contain "product" in their href and are never cart rows.
+      const cands = [
+        '[data-test*="cart-page" i]',
+        '[data-testid*="cart" i]',
+        '[class*="QuantityStepper" i]',
+        'a[href*="/pd/"]',
+        "a[href*='product' i]:not([class*='footer' i])",
+      ];
+      let row = null, from = "none";
+      for (const c of cands) {
+        const e = document.querySelector(c);
+        if (e) { from = c; row = e.closest("li, tr, [role='listitem']") || e; break; }
+      }
+      if (row) {
+        L.push("row-candidate (" + from + ") <" + row.tagName.toLowerCase() + " class=" + String(row.className).slice(0, 50) + ">: "
+          + row.outerHTML.replace(/\s+/g, " ").slice(0, 900));
       } else {
         L.push("skeleton: " + [...document.body.children].slice(0, 15).map((c) => c.tagName.toLowerCase() + (c.id ? "#" + c.id : "")).join(" "));
       }
