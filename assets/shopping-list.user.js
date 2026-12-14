@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recipe Shopping List (grocery helper)
 // @namespace    https://immaridel.com/recipes
-// @version      1.1.12
+// @version      1.1.13
 // @description  Captures the shopping list from the Cameron family recipe site and shows it in a collapsible right-edge sidebar on Walmart and every Kroger-group banner (Kroger, Harris Teeter, Fred Meyer, Ralphs, …). Click an item to search for it in this tab (ctrl/cmd-click opens a new tab); the cart check strikes out what is already in the cart and flags short quantities.
 // @match        https://immaridel.com/*
 // @match        https://*.immaridel.com/*
@@ -231,14 +231,6 @@
 
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9\s/._-]/g, " ").replace(/\s+/g, " ").trim();
   const tokens = (s) => norm(s).split(" ").filter((w) => w && !STOP.has(w));
-  // Head noun: the last content word, ignoring trailing size/pack tokens
-  // ("Brown Gravy Mix 0.87 oz Packet" → head "gravy", not "packet").
-  const SIZE_WORD = /^(?:\d+(?:[./]\d+)?|fl ?oz|oz|ounce|ounces|lb|lbs|pound|pounds|ct|count|pack|packs|pk|packet|packets|pkg|packages|bottle|bottles|can|cans|box|boxes|bag|bags|jar|jars)$/;
-  // Form words trailing the head noun ("Seasoning Mix", "Gravy Mix") describe
-  // the product shape, not a size — strip them too so "Beef Stew Seasoning"
-  // and "Beef Stew Seasoning Mix" share a head noun.
-  const FORM_WORD = /^(?:mix|mixes)$/;
-  const head = (s) => { const t = tokens(s); let i = t.length - 1; while (i > 0 && (SIZE_WORD.test(t[i]) || FORM_WORD.test(t[i]))) i--; return i >= 0 ? t[i] : ""; };
 
   function score(listName, cartTitle) {
     // "McCormicks Beef Stew seasoning" vs "McCormick Classic Beef Stew Seasoning
@@ -250,9 +242,7 @@
     if (!a.size || !b.size) return 0;
     let hits = 0;
     for (const w of a) if (b.has(w)) hits++;
-    let s = hits / Math.min(a.size, b.size);
-    if (tok(head(listName)) === tok(head(cartTitle))) s += 0.5;
-    return s;
+    return hits / Math.min(a.size, b.size);
   }
 
   /* ------------------------------------------------------------ cart read */
