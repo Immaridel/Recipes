@@ -1016,6 +1016,17 @@ main { min-width: 0; }
 .sl-row-buy { font-size: 0.82rem; font-weight: 650; color: var(--accent); }
 .sl-row-left { font-style: italic; font-weight: 400; color: var(--muted); }
 .sl-row-src { flex: 1 1 100%; font-size: 0.74rem; color: var(--muted); }
+.sl-row-del {
+  border: none;
+  background: none;
+  padding: 0 0.2rem;
+  font-size: 1.05rem;
+  line-height: 1;
+  color: var(--muted);
+  cursor: pointer;
+}
+.sl-row-del:hover { color: var(--error); }
+.sl-restore { margin-top: 0.45rem; }
 
 /* ---------------------------------------------------------------- shopping dock */
 
@@ -1321,7 +1332,8 @@ body:has(#sl-dock) .prose { padding-right: min(18.5rem, 30vw); }
 
 @media print {
   .topbar, #sidebar, #backdrop, #search-scrim, .skip-link, #cookie-banner, .fav-mark, .list-mark,
-  #sl-dock, .sl-card-tools, .modal-backdrop, #lightbox, .batch-group { display: none !important; }
+  #sl-dock, .sl-card-tools, .modal-backdrop, #lightbox, .batch-group,
+  .sl-row-del, .sl-restore { display: none !important; }
   .layout { grid-template-columns: 1fr; }
   .prose { max-width: none; padding: 0; }
 }

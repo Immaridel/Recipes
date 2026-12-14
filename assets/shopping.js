@@ -93,13 +93,15 @@ function keyOf(name) {
 // ingredient bullets already scaled by that recipe's batch size and the
 // ingredient rules (shopping-view.js reads them out of the DOM after
 // createIngredientSections().apply()).
-export function aggregate(recipes) {
+export function aggregate(recipes, removed = null) {
   const rows = new Map();
   for (const r of recipes) {
     for (const line of r.lines) {
       const p = parseIngredientLine(line);
       if (!p.name) continue;
       const key = keyOf(p.name);
+      if (key === "water") continue; // tap water is never a shopping item
+      if (removed && removed.has(key)) continue;
       let row = rows.get(key);
       if (!row) {
         row = {

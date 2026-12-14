@@ -557,6 +557,16 @@ function convertUnit(n, from, to) {
   return coarser === from ? n * k : n / k;
 }
 
+// Volume ladder for summing compound amounts across units ("1 cup plus
+// 2 Tbsp"): convertUnit() gives up on cup↔tbsp, so sum via teaspoons.
+const VOL_TSP = { tsp: 1, tbsp: 3, cup: 48 };
+
+function sumAmounts(n1, u1, n2, u2) {
+  if (u1 === u2) return n1 + n2;
+  if (VOL_TSP[u1] && VOL_TSP[u2]) return n1 + (n2 * VOL_TSP[u2]) / VOL_TSP[u1];
+  return convertUnit(n2, u2, u1);
+}
+
 // Sizes written next to a package unit: "2 (15-ounce) cans", "2 8oz cans",
 // "(14.5 oz)", "1 - 14g can". Cups and friends are deliberately absent —
 // "1 quart broth" is an amount, not a package.
@@ -595,6 +605,7 @@ function shoppingName(line) {
   const q = parseQuantity(line);
   let s = (q && q.start <= 1 ? line.slice(q.end) : String(line)).replace(/^[\s,;.)\-–]+/, "").replace(/\s+/g, " ").trim();
   for (let i = 0; i < 4; i++) {
+    s = s.replace(/^(?:plus|\+)\s+/i, ""); // "– plus 1 Tbsp. Flour" after the unit came off
     let m =
       /^[([{][^)\]]*[)\]]\s*(?:each\b)?\s*/i.exec(s) || // "(16 oz)" "(15-ounce)" "(large)"
       /^[A-Za-z]+\(\s*s\s*\)\s*/i.exec(s) || // "cup(s)"
@@ -630,6 +641,7 @@ function parseIngredientLine(line, cap = 3) {
 
   // First word after the amount that is a unit, a pack word or a multiplier.
   let unit = "";
+  let unitEnd = q.end;
   let mult = 1;
   for (const w of raw.slice(q.end).matchAll(/[A-Za-z]+/g)) {
     const lw = w[0].toLowerCase();
@@ -640,12 +652,43 @@ function parseIngredientLine(line, cap = 3) {
     const u = normalizeUnit(w[0]);
     if (u) {
       unit = u;
+      unitEnd = q.end + w.index + w[0].length;
       break;
     }
   }
-  const n = Math.max(...q.values.map((v) => v.n / v.d)) * mult;
+  let n = Math.max(...q.values.map((v) => v.n / v.d)) * mult;
   const size = packs.find((p) => MEASURE_UNITS.has(p.unit));
   const out = (v, u, kind) => ({ raw, name, n: v, unit: u, kind, packs });
+
+  // Compound amounts: "½ Cup – plus 1 Tbsp. Flour", "1 cup plus 2 Tbsp
+  // butter". Only an explicit "plus"/"+" introduces the second amount — a
+  // bare dash stays a range ("2-3 lbs"). The two amounts are summed into
+  // the first unit; when the total is a sub-unit smidge of volume (< 1 tsp/
+  // tbsp/cup) it isn't worth buying, so the row keeps just the product.
+  if (unit && MEASURE_UNITS.has(unit)) {
+    const rest = raw.slice(unitEnd);
+    const pm = /^\s*[-–]?\s*(?:plus|\+)\s+/i.exec(rest);
+    if (pm) {
+      const q2 = parseQuantity(rest, pm.index + pm[0].length);
+      if (q2) {
+        const n2 = Math.max(...q2.values.map((v) => v.n / v.d));
+        let unit2 = "";
+        for (const w of rest.slice(q2.end).matchAll(/[A-Za-z]+/g)) {
+          const u = normalizeUnit(w[0]);
+          if (u) {
+            unit2 = u;
+            break;
+          }
+        }
+        const total = unit2 ? sumAmounts(n, unit, n2, unit2) : null;
+        if (total !== null) {
+          if (VOL_TSP[unit] && total < 1)
+            return { raw, name, n: null, unit: "", kind: "none", packs };
+          n = total;
+        }
+      }
+    }
+  }
 
   // A package word means the amount is cans of something: multiply the count
   // by the size the line names ("2 (15-ounce) cans" → 30 oz).

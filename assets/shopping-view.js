@@ -18,6 +18,27 @@ import {
 } from "./shopping-export.js";
 
 const DOCK_KEY = "recipes-sl-dock";
+const REMOVED_KEY = "recipes-sl-removed";
+
+// Ingredient keys the shopper individually removed from the merged list.
+let removed = null;
+function loadRemoved() {
+  if (removed) return removed;
+  removed = new Set();
+  try {
+    for (const k of JSON.parse(localStorage.getItem(REMOVED_KEY) || "[]")) removed.add(String(k));
+  } catch {
+    /* corrupt storage: start empty */
+  }
+  return removed;
+}
+function saveRemoved() {
+  try {
+    localStorage.setItem(REMOVED_KEY, JSON.stringify([...removed]));
+  } catch {
+    /* storage full/blocked: removal stays for this session only */
+  }
+}
 
 let ctx = null; // { content, items, rules, getText, entries, onChange, onRemove, onClear }
 let dock = null;
@@ -98,6 +119,17 @@ export async function renderShoppingPage(c) {
     content.addEventListener("click", (e) => {
       const del = e.target.closest("[data-del]");
       if (del) ctx.onRemove(del.dataset.del);
+      const slDel = e.target.closest("[data-sl-del]");
+      if (slDel) {
+        loadRemoved().add(slDel.dataset.slDel);
+        saveRemoved();
+        refreshMerged();
+      }
+      if (e.target.closest("#sl-restore")) {
+        loadRemoved().clear();
+        saveRemoved();
+        refreshMerged();
+      }
     });
   }
 
@@ -146,7 +178,7 @@ function refreshMerged() {
     batch: it.batch,
     lines: cardLines(it.path),
   }));
-  model = aggregate(recipes);
+  model = aggregate(recipes, loadRemoved());
   model.meta = { host: document.location.origin || "", date: new Date().toISOString().slice(0, 10) };
 
   const head = document.getElementById("sl-merged-head");
@@ -156,7 +188,13 @@ function refreshMerged() {
       model.rows.length === 1 ? "" : "s"
     }, summed across ${model.recipes.length} recipe${
       model.recipes.length === 1 ? "" : "s"
-    } at their batch sizes. Package advice uses the can, jar or box sizes the recipes name.</p>`;
+    } at their batch sizes. Package advice uses the can, jar or box sizes the recipes name.</p>${
+      removed && removed.size
+        ? `<button type="button" class="sl-btn sl-restore" id="sl-restore">Restore ${
+            removed.size
+          } removed item${removed.size === 1 ? "" : "s"}</button>`
+        : ""
+    }`;
   if (rows) rows.innerHTML = model.rows.map(rowHtml).join("");
 
   // keep each card's batch label in sync with its own Batch Size control
@@ -188,6 +226,7 @@ function rowHtml(row) { // eslint-disable-line
       : "";
   return `<li class="sl-row" data-sl-name="${esc(row.name)}" data-sl-need="${esc(String(row.qty || row.counts || ""))}"
       data-sl-unit="${esc(row.unit)}" data-sl-buy="${esc(row.buy || "")}" data-sl-recipes="${esc(src)}">
+    <button type="button" class="sl-row-del" data-sl-del="${esc(row.key)}" title="Remove from this list" aria-label="Remove ${esc(row.name)} from this list">&times;</button>
     <span class="sl-row-name">${esc(row.name)}</span>
     <span class="sl-row-need">${esc(row.needed)}</span>${mixed}${buy}
     <span class="sl-row-src" title="from these recipes">${src}</span>
