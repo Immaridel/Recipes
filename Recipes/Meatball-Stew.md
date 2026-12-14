@@ -6,10 +6,12 @@ Card written on the "Recipe for ____ / Serves ____ / from the kitchen of ____" t
 
 ## Ingredients
 
-- 1 pkg McConnicks stew seasoning *(brand spelled as on the card)*
-- 2 or 3 cans (1lb 13oz) Veg-All homestyle cut veggies
+- (1) 1.25 oz Packet of McCormicks Beef Stew seasoning
+- (2) 15 oz cans diced potatoes
+- (1) 15 oz can of sliced carrots
+- (1) 15 oz can od peas and carrots
 - Rosina Italian style frozen meatballs
-- Brown gravy mix — enough for 2 cups
+- (2) 0.87 oz Packets of Brown gravy mix
 
 ## Method
 1. Using a large dutch oven or the largest pot you have, add the stew mix with 3 cups of water. Bring to a boil, stirring constantly.
