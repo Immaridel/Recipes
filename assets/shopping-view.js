@@ -272,7 +272,9 @@ function srcColorMap(paths) {
     let h = 0;
     for (let i = 0; i < path.length; i++) h = (h * 31 + path.charCodeAt(i)) >>> 0;
     let idx = h % SRC_COLORS;
-    while (used.has(idx)) idx = (idx + 1) % SRC_COLORS;
+    // Only advance while a free slot exists; once all SRC_COLORS are taken
+    // (more recipes than colors) reuse the hashed slot instead of looping.
+    if (used.size < SRC_COLORS) while (used.has(idx)) idx = (idx + 1) % SRC_COLORS;
     used.add(idx);
     map.set(path, idx);
   }
