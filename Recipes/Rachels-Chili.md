@@ -8,14 +8,14 @@ Handwritten card; quantities and method are written in a compressed, dash-connec
 
 - 1 onion, chopped
 - 1 bell pepper, chopped
-- 1 - 14g can stewed or diced tomatoes
+- 1 - 14g can diced tomatoes
 - 1 - 14g can tomato sauce
 - 1 can Ranch style beans
 - 1 can Pinto beans
 - 1 can kidney beans
 - 1 can original Rotel
 - 1 pkg McCormick mild chili seasoning
-- 2 lb's ground beef
+- 2 lbs ground beef
 
 ## Method
 1. Brown beef — drain.

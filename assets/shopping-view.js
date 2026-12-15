@@ -69,6 +69,7 @@ let cards = new Map(); // path -> { el, ctrl }
 let mqNarrow = null;
 let clearArmTimer = null;
 let pageWired = false;
+let srcColors = new Map(); // path -> 0..SRC_COLORS-1 bar index
 
 function disarmClear(btn) {
   delete btn.dataset.armed;
@@ -111,6 +112,8 @@ export async function renderShoppingPage(c) {
     if (!md) { gone.push(it.path); continue; }
     recipes.push({ path: it.path, title: titleOf(it.path, entries, md), batch: it.batch, md });
   }
+
+  srcColors = srcColorMap(recipes.map((r) => r.path));
 
   content.innerHTML =
     `<article class="prose fade sl-page">
@@ -188,7 +191,7 @@ const cssEsc = (s) => (window.CSS?.escape ? CSS.escape(s) : s.replace(/["\\]/g, 
 const cardHtml = (r) =>
   `<div class="sl-card" data-path="${esc(r.path)}">
      <div class="sl-card-head">
-       <h3 class="sl-card-title"><span class="sl-card-bars"><i class="sl-bar sl-b${srcColorIdx(r.path)}"></i></span><a href="#/${esc(r.path)}">${esc(r.title)}</a></h3>
+       <h3 class="sl-card-title"><span class="sl-card-bars"><i class="sl-bar sl-b${srcColors.get(r.path) ?? 0}"></i></span><a href="#/${esc(r.path)}">${esc(r.title)}</a></h3>
        <div class="sl-card-tools">
          <span class="sl-card-batch" data-batch>${r.batch === 1 ? "as written" : `batch ${esc(fmtBatch(r.batch))}×`}</span>
          <button type="button" class="sl-btn sl-danger" data-del="${esc(r.path)}"
@@ -254,11 +257,28 @@ function refreshMerged() {
 }
 
 // One deterministic color per recipe path, so the bar on a merged row keeps
-// its hue across renders and list edits.
-function srcColorIdx(path) {
-  let h = 0;
-  for (let i = 0; i < path.length; i++) h = (h * 31 + path.charCodeAt(i)) >>> 0;
-  return h % 6;
+// its hue across renders and list edits. Hashed into SRC_COLORS slots, then
+// re-hashed onto the next free slot so every recipe on the list gets a
+// different color when there are ≤ SRC_COLORS of them (more inevitably
+// repeats). Built once per render from the visible recipes, so cards and
+// merged rows always agree.
+const SRC_COLORS = 10;
+
+function srcColorMap(paths) {
+  const map = new Map();
+  const used = new Set();
+  for (const path of paths) {
+    if (map.has(path)) continue;
+    let h = 0;
+    for (let i = 0; i < path.length; i++) h = (h * 31 + path.charCodeAt(i)) >>> 0;
+    let idx = h % SRC_COLORS;
+    // Only advance while a free slot exists; once all SRC_COLORS are taken
+    // (more recipes than colors) reuse the hashed slot instead of looping.
+    if (used.size < SRC_COLORS) while (used.has(idx)) idx = (idx + 1) % SRC_COLORS;
+    used.add(idx);
+    map.set(path, idx);
+  }
+  return map;
 }
 
 function categoryCols(rows) {
@@ -292,7 +312,7 @@ function rowHtml(row) { // eslint-disable-line
       ? `<span class="sl-row-buy">${esc(row.needed)} ${esc(row.unit)}${row.observed ? "" : " (no package sizes in these recipes)"}</span>`
       : "";
   const bars = row.sources
-    .map((s) => `<i class="sl-bar sl-b${srcColorIdx(s.path)}" title="${esc(s.title)}"></i>`)
+    .map((s) => `<i class="sl-bar sl-b${srcColors.get(s.path) ?? 0}" title="${esc(s.title)}"></i>`)
     .join("");
   return `<li class="sl-row" data-sl-name="${esc(row.name)}" data-sl-need="${esc(String(row.qty || row.counts || ""))}"
       data-sl-unit="${esc(row.unit)}" data-sl-buy="${esc(row.buy || "")}" data-sl-recipes="${esc(src)}">

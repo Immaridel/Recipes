@@ -4,7 +4,7 @@
 
 import {
   groupOf,
-  canonicalName,
+  canonicalDisplayName,
   parseIngredientLine,
   convertUnit,
   pluralWord,
@@ -95,14 +95,36 @@ function keyOf(name) {
 // Split "salt and pepper" / "½ teaspoon each salt and pepper" into separate
 // items so the merged list (and every export that reads it) shows one
 // ingredient per line. Conservative: only when every part is a recognizable
-// ingredient; asides ("divided", "to taste"), "or" phrasings and ambiguous
-// shared quantities pass through untouched. Lines the recipe page already
-// split (.li-split) arrive as separate lines and pass through unchanged.
-const SPLIT_ASIDE = /\b(?:divided|optional|reserved|to taste|plus|or)\b/iu;
+// ingredient; asides ("divided", "optional"), "or" phrasings and ambiguous
+// shared quantities pass through untouched. A trailing "to taste" is dropped
+// before splitting, so "salt & pepper to taste" splits into salt and pepper.
+// Lines the recipe page already split (.li-split) arrive as separate lines
+// and pass through unchanged.
+const SPLIT_ASIDE = /\b(?:divided|optional|reserved|plus|or)\b/iu;
+
+// A whole comma-part that is only a prep/size state ("1 cup sugar, packed",
+// "3 cups cheese, shredded", "eggs, large"): such parts describe the previous
+// item, not a separate ingredient, so comma splitting must refuse them.
+const SPLIT_STATE = /^(?:(?:finely|coarsely|thinly|roughly)\s+)?(?:melted|softened|divided|drained|rinsed|thawed|chopped|diced|sliced|minced|grated|shredded|peeled|packed|crushed|ground|cracked|sifted|beaten|seeded|deveined|pitted|cored|quartered|cubed|halved|chilled|cold|warm|hot|room\s+temperature|at\s+room\s+temperature|large|medium|small|med|lg|sm|whole|fresh|dried)$/iu;
+
+// Comma-separated lists ("onions, celery, garlic") — the fallback when the
+// line has no and/&/slash separator. Only clean lists of 2–5 recognizable
+// ingredients qualify; anything with a state, aside or "or" passes through.
+function splitCommaList(raw) {
+  const parts = raw.split(/\s*,\s*/).map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 2 || parts.length > 5) return null;
+  for (const part of parts) {
+    if (SPLIT_ASIDE.test(part) || SPLIT_STATE.test(part)) return null;
+    if (!parseIngredientLine(part).name) return null;
+  }
+  return { parts };
+}
 
 function splitCompoundLine(line) {
-  const raw = String(line).replace(/\s+/g, " ").trim();
+  let raw = String(line).replace(/\s+/g, " ").trim();
   if (!raw || SPLIT_ASIDE.test(raw)) return null;
+  raw = raw.replace(/\s*,?\s*\(?\s*to\s+taste\s*\)?\s*$/iu, "").trim();
+  if (!raw) return null;
   const q = parseQuantity(raw);
   const ep = q && q.start <= 1 ? eachPrefix(raw) : null;
   // "½ teaspoon each salt and pepper": one shared quantity for every part.
@@ -116,6 +138,7 @@ function splitCompoundLine(line) {
     const prefix = `${ep.quantity} ${ep.unit}`;
     const parts = [];
     for (const part of cp.parts) {
+      if (SPLIT_STATE.test(part)) return null; // state-only part: refuse the split
       const parsed = parseIngredientLine(part);
       if (!parsed.name) return null;
       parts.push(parsed.n !== null ? part : `${prefix} ${part}`);
@@ -125,10 +148,11 @@ function splitCompoundLine(line) {
   // No shared "each": split only when every part stands on its own — the
   // line carries no quantity at all, or each part names its own. Split the
   // raw text so a leading quantity stays with the first part.
-  const cp = compoundPartsRaw(raw);
+  const cp = compoundPartsRaw(raw) || splitCommaList(raw);
   if (!cp) return null;
   const parts = [];
   for (const part of cp.parts) {
+    if (SPLIT_STATE.test(part)) return null; // state-only part: refuse the split
     const parsed = parseIngredientLine(part);
     if (!parsed.name) return null;
     if (q && parsed.n === null) return null; // shared quantity can't be split
@@ -215,7 +239,7 @@ export function aggregate(recipes, removed = null) {
       if (!row) {
         row = {
           key,
-          name: canonicalName(p.name) || p.name,
+          name: canonicalDisplayName(p.name) || p.name,
           unit: "",
           qty: 0,
           counts: 0,
