@@ -371,6 +371,21 @@ function canonicalName(name) {
   return g.length > 1 ? g[0] : "";
 }
 
+// A leading cut/heat state the shopping name keeps ("shredded cheese",
+// "diced onion"): shoppingName hoists it past the cut, so the display name
+// must not let canonicalName fold it away ("minced garlic" stays "minced
+// garlic", not "garlic").
+const DISPLAY_STATE = /^(?:(?:finely|coarsely|thinly|roughly)\s+)?(?:melted|softened|chopped|diced|sliced|minced|grated|shredded|peeled|crushed|ground)\b\s+/i;
+
+// Like canonicalName, but keeps a leading state modifier so aliased names
+// stay distinct on the shopping list.
+function canonicalDisplayName(name) {
+  const m = DISPLAY_STATE.exec(name);
+  if (!m) return canonicalName(name);
+  const rest = name.slice(m[0].length);
+  return m[0] + (canonicalName(rest) || rest);
+}
+
 /* ------------------------------------------------------- compound lines */
 
 // One bullet naming several ingredients: "salt and pepper", "salt/pepper",
@@ -599,6 +614,18 @@ function isUnitWord(w) {
   return !!u && (UNIT_CANON.has(u) || UNIT_CANON.has(singularWord(lw)));
 }
 
+// A NAME_CUT tail that is nothing but a cut/heat state ("cheese, shredded",
+// "onion, finely diced"): the shopping name keeps it as a leading modifier,
+// so "shredded cheese" and "cheese" stay distinct. Prep asides (drained,
+// rinsed, divided, packed, thawed) are not shopping attributes and stay out;
+// a multi-state tail ("chopped and diced") never matches whole.
+const CUT_STATE = /^(?:(?:finely|coarsely|thinly|roughly)\s+)?(?:melted|softened|chopped|diced|sliced|minced|grated|shredded|peeled|crushed|ground)\s*$/i;
+
+// A remainder made only of prep states ("eggs, beaten", "onions, chopped and
+// seeded"): the word before it is the ingredient, not a unit lead-in, so the
+// unit-word loop must stop ("1 dozen eggs, beaten" is eggs, not beaten).
+const STATE_TAIL = /^(?:(?:finely|coarsely|thinly|roughly|well)\s+)?(?:melted|softened|divided|drained|rinsed|thawed|beaten|chopped|diced|sliced|minced|grated|shredded|peeled|packed|crushed|ground|cracked|sifted|seeded|deveined|pitted|cored|quartered|cubed|halved|chilled|cold|warm|hot|large|medium|small|med|lg|sm|whole|fresh|dried)\s*$/i;
+
 // The name for the shopping list: quantity, unit, pack size and pack word are
 // all lead-in noise in front of it ("1 (16 oz) can tomato sauce (NOT PASTE)"
 // → "tomato sauce"). ingredientCore() only strips cooking units, so pack
@@ -620,9 +647,17 @@ function shoppingName(line) {
     // keep "(" — the paren-size regex needs it to consume "(15 oz)" whole next pass
     const rest = s.slice(m[0].length).replace(/^[\s,;.)\-–]+/, "").trim();
     if (!rest) break; // the word was the ingredient itself ("3 eggs")
+    if (STATE_TAIL.test(rest)) break; // noun + state tail ("dozen eggs, beaten")
     s = rest;
   }
-  s = s.split(NAME_CUT)[0].replace(/[\s,;.()-]+$/, "").trim();
+  const cut = NAME_CUT.exec(s);
+  const head = (cut ? s.slice(0, cut.index) : s).replace(/[\s,;.()-]+$/, "").trim();
+  if (cut) {
+    const tail = s.slice(cut.index).replace(/^[\s,;()]+/, "").replace(/\s+/g, " ").trim();
+    s = head && CUT_STATE.test(tail) ? `${tail} ${head}` : head;
+  } else {
+    s = head;
+  }
   if (!s || /^\d/.test(s) || wordCount(s) > 6) return "";
   return s;
 }
@@ -716,6 +751,7 @@ export {
   compoundPartsRaw,
   eachPrefix,
   canonicalName,
+  canonicalDisplayName,
   groupOf,
   parseIngredientLine,
   packSizesOf,
