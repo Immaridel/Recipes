@@ -15,7 +15,7 @@ Handwritten card; quantities and method are written in a compressed, dash-connec
 - 1 can kidney beans
 - 1 can original Rotel
 - 1 pkg McCormick mild chili seasoning
-- 2 lb's ground beef
+- 2 lbs ground beef
 
 ## Method
 1. Brown beef — drain.
