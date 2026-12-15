@@ -8,7 +8,7 @@ Handwritten card; quantities and method are written in a compressed, dash-connec
 
 - 1 onion, chopped
 - 1 bell pepper, chopped
-- 1 - 14g can stewed or diced tomatoes
+- 1 - 14g can diced tomatoes
 - 1 - 14g can tomato sauce
 - 1 can Ranch style beans
 - 1 can Pinto beans
